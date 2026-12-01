@@ -251,7 +251,7 @@ wheels = [
 
 [[package]]
 name = "awslabs-aws-documentation-mcp-server"
-version = "1.2.3"
+version = "1.2.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -261,9 +261,9 @@ dependencies = [
     { name = "mcp", extra = ["cli"] },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e6/84/67245fc1cb732747c7e80147c852cf9e78a3db6061c8669ea1001428a850/awslabs_aws_documentation_mcp_server-1.2.3.tar.gz", hash = "sha256:15892e75da502ccb9fc08ec8c53eecbd2d9671af1a5a1c5489b3f948dac6ddc6", size = 3932018, upload-time = "2026-10-13T10:56:51.073Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ba/75/80c5022bab1786907e9eedc479661fc5d8c1e2505c294ee8c8d70ec337af/awslabs_aws_documentation_mcp_server-1.2.6.tar.gz", hash = "sha256:5613480e7e7d3423ab80f3092a9827040ac98c95f9f7ab744b86f496248cb41e", size = 3943978, upload-time = "2026-11-17T22:12:42.72Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2c/12/ad1eccbba6f8e9835efe3433b5cc7e7f4a98bb113adc9e512bfa71e2573c/awslabs_aws_documentation_mcp_server-1.2.3-py3-none-any.whl", hash = "sha256:d547364e1e73e0ec7ee94e8ed9e2e539a56368bcadebfb69c4b6ba0a52b519e4", size = 42345, upload-time = "2026-10-13T10:56:49.574Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/d3/acfe2789bd1aa9d509052a12a417a5d5faa16ddf9e4c2a8a4b5c17d6eb3c/awslabs_aws_documentation_mcp_server-1.2.6-py3-none-any.whl", hash = "sha256:0349828df6cc6d84517aee5092db5cb75b8ca09876ac68a2101e7dd92e82257a", size = 44946, upload-time = "2026-11-17T22:12:41.045Z" },
 ]
 
 [[package]]
