@@ -16,7 +16,7 @@
 	<PackageReference Include="AWSSDK.SSO" Version="3.7.300" />
 	<PackageReference Include="AWSSDK.SSOOIDC" Version="3.7.302" />
 	<PackageReference Include="LangChain" Version="0.13.0" />
-	<PackageReference Include="LangChain.Core" Version="0.13.0" />
+	<PackageReference Include="LangChain.Core" Version="0.17.1" />
 	<PackageReference Include="LangChain.Databases.Sqlite" Version="0.14.0" />
 	<PackageReference Include="LangChain.DocumentLoaders.Pdf" Version="0.14.0" />
 	<PackageReference Include="LangChain.Providers.Amazon.Bedrock" Version="0.13.0" />
