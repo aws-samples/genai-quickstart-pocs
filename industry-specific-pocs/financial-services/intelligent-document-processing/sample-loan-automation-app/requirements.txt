@@ -4,7 +4,7 @@
 streamlit>=1.66.1
 
 # Data Processing
-pandas>=2.0.0
+pandas>=2.3.3
 
 # AWS Services
 boto3>=1.43.123
