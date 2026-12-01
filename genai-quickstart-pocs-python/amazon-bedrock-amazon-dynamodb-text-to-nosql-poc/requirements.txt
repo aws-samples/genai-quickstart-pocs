@@ -1,7 +1,7 @@
 streamlit>=1.66.1
 pandas>=1.5.3
 numpy>=1.24.3
-boto3>=1.43.123
+boto3>=1.44.11
 faiss-cpu>=1.7.4
 python-dotenv>=1.0.0
 requests>=2.34.2
