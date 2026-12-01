@@ -9,4 +9,4 @@ boto3
 botocore
 pyyaml
 retrying
-streamlit>=1.66.1
+streamlit>=1.67.0

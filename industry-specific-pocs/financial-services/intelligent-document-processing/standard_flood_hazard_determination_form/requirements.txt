@@ -1,5 +1,5 @@
 # Core dependencies for SFHDF Document Processor POC
-streamlit>=1.66.1
+streamlit>=1.67.0
 boto3>=1.43.123
 botocore>=1.29.0
 pandas>=1.5.0

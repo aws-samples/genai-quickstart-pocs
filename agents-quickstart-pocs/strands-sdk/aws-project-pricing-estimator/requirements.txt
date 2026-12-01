@@ -4,7 +4,7 @@
 # Core dependencies
 strands-agents>=1.63.0
 mcp>=1.13.0
-streamlit>=1.66.1
+streamlit>=1.67.0
 
 # AWS SDK
 boto3>=1.43.123

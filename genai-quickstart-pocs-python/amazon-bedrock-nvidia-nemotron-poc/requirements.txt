@@ -1,5 +1,5 @@
 # Amazon Bedrock NVIDIA Nemotron POC
-streamlit>=1.66.1
+streamlit>=1.67.0
 boto3>=1.43.123
 numpy>=1.26.0
 

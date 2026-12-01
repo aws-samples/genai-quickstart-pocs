@@ -81,7 +81,7 @@ sse-starlette==3.5.0
 starlette==1.8.0
 strands-agents-tools==0.8.12
 strands-agents==1.63.0
-streamlit==1.66.1
+streamlit==1.67.0
 sympy==1.14.0
 tenacity==9.2.1
 truststore==0.10.5
