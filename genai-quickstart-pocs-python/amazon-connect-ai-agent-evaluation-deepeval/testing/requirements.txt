@@ -9,7 +9,7 @@ botocore>=1.43.121
 requests>=2.34.2
 
 # Config and data handling
-pyyaml>=6.0.3
+pyyaml>=6.0.4
 pydantic>=2.5.0
 
 # Testing
