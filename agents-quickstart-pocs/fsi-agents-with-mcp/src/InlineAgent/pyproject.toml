@@ -25,7 +25,7 @@ dependencies = [
   "loguru == 0.7.3",
   # Data handling and analysis
   "pandas == 3.1.2",
-  "numpy == 2.5.5",
+  "numpy == 2.4.6",  # newest numpy that supports Python 3.11 (2.5.x needs >= 3.12)
   "yfinance >= 0.2.36",
   "fredapi >= 0.5.1",  # Federal Reserve Economic Data API
   # Visualization

@@ -389,12 +389,12 @@ def get_create_table_ddl(table_name, df):
             'int64': 'INTEGER',
             'float64': 'FLOAT',
             'object': 'VARCHAR(255)',
-            'datetime64[ns]': 'TIMESTAMP',
             'bool': 'BOOLEAN'
         }
         
         columns = []
         for col, dtype in df.dtypes.items():
+            # Any datetime unit maps to TIMESTAMP (pandas 3 defaults to [us]); tz-aware columns lose their zone.
             sf_type = ('TIMESTAMP' if pd.api.types.is_datetime64_any_dtype(dtype) else dtype_map.get(str(dtype), 'VARCHAR(255)'))
             columns.append(f'"{col}" {sf_type}')
         
