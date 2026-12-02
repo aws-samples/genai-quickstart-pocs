@@ -63,10 +63,10 @@
     "handlebars": "4.7.10",
     "tinypool": "2.1.2",
     "flatted": "3.4.2",
-    "minimatch": "11.0.4",
+    "minimatch": "11.0.10",
     "rollup": "4.59.0",
     "@isaacs/brace-expansion": "5.0.1",
-    "glob": "14.0.3",
+    "glob": "14.0.7",
     "@opentelemetry/core": "^2.8.0",
     "csv-parse": "7.0.3"
   }
