@@ -1790,7 +1790,7 @@ wheels = [
 
 [[package]]
 name = "strands-agents"
-version = "1.63.0"
+version = "1.68.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -1809,9 +1809,9 @@ dependencies = [
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
     { name = "watchdog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/ab/74fc54111f3009fc52337afd84ee27c02df7c0b932ba471a84a8ba15a2a7/strands_agents-1.63.0.tar.gz", hash = "sha256:b6ac864ac3726b9d5566fecf09688ab12d00fd6f16379ad1c91465ae9d197bfb", size = 1929378, upload-time = "2026-10-30T19:53:37.774Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3c/b1/a662d387c949a767e89fb1c61494080796d51164f84b7027dbba1d209ca0/strands_agents-1.68.0.tar.gz", hash = "sha256:fe0650d7a3b28ab88fbce8dc93af57ec293a47dbf30db8929159a2d0b22fc09a", size = 2176634, upload-time = "2026-11-27T23:37:26.057Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/85/37b156ba498cadd833c806c9fe0ef137433950219fe335f368438c65a3a2/strands_agents-1.63.0-py3-none-any.whl", hash = "sha256:fc0a140943855c0199a83fe5a78fc07f1e82ef7d60592538c2d52793121980f0", size = 972613, upload-time = "2026-10-30T19:53:35.714Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/43/51e3b3cc11d15900673da0cda98b4cd3e696ab77f78c8483bb14e702b430/strands_agents-1.68.0-py3-none-any.whl", hash = "sha256:1c755ab2ed2fcb0aa3b3624b9c20be3883e414ad952b4bcab8ecb3fd8dcd4be6", size = 1095978, upload-time = "2026-11-27T23:37:24.312Z" },
 ]
 
 [[package]]

@@ -1,11 +1,11 @@
 # Core dependencies for AWS and configuration
-PyYAML>=6.0.3
-boto3>=1.43.123
+PyYAML>=6.0.4
+boto3>=1.44.17
 flask>=2.3.3
 requests>=2.34.2
 
 # Strands Agents framework
-strands-agents>=1.64.0
+strands-agents>=1.68.0
 
 # Amazon Bedrock AgentCore Runtime
 bedrock-agentcore>=0.1.7

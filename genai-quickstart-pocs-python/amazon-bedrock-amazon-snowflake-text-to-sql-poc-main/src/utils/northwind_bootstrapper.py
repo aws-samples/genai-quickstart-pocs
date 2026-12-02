@@ -388,7 +388,7 @@ def get_create_table_ddl(table_name, df):
         
         columns = []
         for col, dtype in df.dtypes.items():
-            sf_type = dtype_map.get(str(dtype), 'VARCHAR(255)')
+            sf_type = ('TIMESTAMP_NTZ' if pd.api.types.is_datetime64_any_dtype(dtype) else dtype_map.get(str(dtype), 'VARCHAR(255)'))
             columns.append(f'"{col}" {sf_type}')
         
         ddl = f"CREATE OR REPLACE TABLE {NORTHWIND_SCHEMA}.{table_name.upper()} (\n"
