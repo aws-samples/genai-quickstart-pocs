@@ -213,7 +213,7 @@ aws cognito-idp admin-add-user-to-group \
   --group-name admins \
   --region us-east-1
 ```
-The group is a `cognito:groups` claim in the ID token, so it takes effect only after the user signs in again (or the frontend refreshes the token). The backend reads the group name from `ADMIN_GROUP_NAME` (default `admins`; an empty value also means `admins`). If you rename the group in `auth.yaml`, set the same value on the backend.
+The group is a `cognito:groups` claim in the ID token, so adding a user takes effect only after the user signs in again (or the frontend refreshes the token). Removing a user from the group takes effect only when their current ID token expires, up to 60 minutes later (`IdTokenValidity` in `auth.yaml`); a token already issued keeps its `cognito:groups` claim until then. The group name is fixed as `admins`. This sample does not support renaming it: `backend.yaml` does not pass `ADMIN_GROUP_NAME` to the backend, and changing `GroupName` in `auth.yaml` makes CloudFormation replace the group, which drops its members.
 
 ### First Login
 1. Open CloudFront URL
@@ -311,7 +311,7 @@ The agent remembers "their" = Webster Financial from the first query.
 - `AUTH_ENABLED` - Cognito token check on every `/api` route except `/api/health`. On unless set to `false`; the template sets `true`. The server refuses to start with `AUTH_ENABLED=false` unless `HOST` is `127.0.0.1` (local development)
 - `COGNITO_USER_POOL_ID`, `COGNITO_REGION` - User pool whose ID tokens the backend accepts
 - `COGNITO_APP_CLIENT_ID` - The frontend's app client (`UserPoolClientId` output of the auth stack, imported by `backend.yaml`). Only ID tokens (`token_use: id`) whose `aud` is this client are accepted. With auth on, the server refuses to start if this or `COGNITO_USER_POOL_ID` is unset
-- `ADMIN_GROUP_NAME` - Cognito group allowed on `/api/admin/*` and `/api/diagnostics`. Defaults to `admins`, the group `auth.yaml` creates; an empty value also means `admins`, never "any user". The template does not set it
+- `ADMIN_GROUP_NAME` - Cognito group allowed on `/api/admin/*` and `/api/diagnostics`. Defaults to `admins`, the group `auth.yaml` creates; an empty value also means `admins`, never "any user". The template does not set it, so the default applies unless you add the variable to the task definition.
 - `DEBUG_MODE`, `LOG_LEVEL` - The template sets `false` and `info`. `DEBUG_MODE=true` enables `/api/diagnostics` for members of the `admins` group only (everyone else still gets 403), plus debug-level log lines, AWS SDK client logging and stack traces in error responses. Request and status log lines are written regardless. Use it only for troubleshooting
 
 ### Frontend Configuration
