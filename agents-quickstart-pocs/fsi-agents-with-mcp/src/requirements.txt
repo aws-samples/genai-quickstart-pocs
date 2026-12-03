@@ -1,7 +1,7 @@
 termcolor==2.5.0
 black==26.10.1
 opensearch-py==2.7.1
-pydantic==2.10.2
+pydantic==2.14.4
 rich==13.9.4
 matplotlib==3.9.2
 ipython==8.29.0
