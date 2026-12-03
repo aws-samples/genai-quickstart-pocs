@@ -213,7 +213,7 @@ aws cognito-idp admin-add-user-to-group \
   --group-name admins \
   --region us-east-1
 ```
-The group is a `cognito:groups` claim in the ID token, so it takes effect only after the user signs in again (or the frontend refreshes the token). The backend reads the group name from `ADMIN_GROUP_NAME` (default `admins`; an empty value also means `admins`). If you rename the group in `auth.yaml`, set the same value on the backend.
+The group is a `cognito:groups` claim in the ID token, so adding a user takes effect only after the user signs in again (or the frontend refreshes the token). Removing a user from the group takes effect only when their current ID token expires, up to 60 minutes later (`IdTokenValidity` in `auth.yaml`); a token already issued keeps its `cognito:groups` claim until then. The group name is fixed as `admins`. This sample does not support renaming it: `backend.yaml` does not pass `ADMIN_GROUP_NAME` to the backend, and changing `GroupName` in `auth.yaml` makes CloudFormation replace the group, which drops its members.
 
 ### First Login
 1. Open CloudFront URL

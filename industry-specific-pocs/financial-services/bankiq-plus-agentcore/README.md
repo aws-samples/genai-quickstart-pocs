@@ -271,7 +271,7 @@ After deployment completes, you'll see:
 >   --group-name admins \
 >   --region us-east-1
 > ```
-> The group appears in the user's ID token only after they sign in again. See [Authentication in the Deployment Guide](docs/DEPLOYMENT_GUIDE.md#-authentication) for details, including how to update a stack you deployed before this change.
+> The group appears in an existing user's ID token only after they sign in again (a new user's first sign-in already includes it). Removing a user from the group takes effect only when their current ID token expires, up to 60 minutes later. See [Authentication in the Deployment Guide](docs/DEPLOYMENT_GUIDE.md#-authentication) for details, including how to update a stack you deployed before this change.
 
 ## 🔍 Verify Deployment
 
