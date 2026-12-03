@@ -11,7 +11,7 @@ name = "InlineAgent"
 description = "Lightweight SDK for Amazon Bedrock Inline Agents"
 dependencies = [
   "boto3 == 1.44.17",
-  "pydantic == 2.11.10",
+  "pydantic == 2.14.4",
   "termcolor == 2.5.0",
   "rich == 13.9.4",
   "opentelemetry-api == 1.45.2",
@@ -51,6 +51,9 @@ keywords = ["bedrock", "inline", "agents", "SDK", "stock analysis", "machine lea
 classifiers = [
     "License :: Apache License 2.0",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
 ]
 dynamic = ["version"]
