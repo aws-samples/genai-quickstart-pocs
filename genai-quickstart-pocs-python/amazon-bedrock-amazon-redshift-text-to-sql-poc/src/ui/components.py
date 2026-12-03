@@ -161,7 +161,8 @@ def display_analyst_tab(handle_user_query_fn, execute_multiple_sql_queries_fn):
                                             numeric_cols = df.select_dtypes(include=['number']).columns
                                             if len(numeric_cols) >= 1:
                                                 # Choose first string column for x-axis if available
-                                                string_cols = df.select_dtypes(include=['object']).columns
+                                                # 'str' needs pandas >= 3 (raises TypeError on pandas 2)
+                                                string_cols = df.select_dtypes(include=['object', 'str']).columns
                                                 if len(string_cols) >= 1:
                                                     x_col = string_cols[0]
                                                     y_col = numeric_cols[0]

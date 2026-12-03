@@ -382,13 +382,13 @@ def get_create_table_ddl(table_name, df):
             'int64': 'NUMBER',
             'float64': 'FLOAT',
             'object': 'VARCHAR(255)',
-            'datetime64[ns]': 'TIMESTAMP_NTZ',
             'bool': 'BOOLEAN'
         }
         
         columns = []
         for col, dtype in df.dtypes.items():
-            sf_type = dtype_map.get(str(dtype), 'VARCHAR(255)')
+            # Any datetime unit maps to TIMESTAMP_NTZ (pandas 3 defaults to [us]); tz-aware columns lose their zone.
+            sf_type = ('TIMESTAMP_NTZ' if pd.api.types.is_datetime64_any_dtype(dtype) else dtype_map.get(str(dtype), 'VARCHAR(255)'))
             columns.append(f'"{col}" {sf_type}')
         
         ddl = f"CREATE OR REPLACE TABLE {NORTHWIND_SCHEMA}.{table_name.upper()} (\n"
