@@ -313,7 +313,7 @@ BankIQ+ uses **node-cache** for in-memory caching to dramatically improve perfor
 - **Bank Search**: 500ms → 1ms (7 day cache)
 - **FDIC Data**: 1500ms → 1ms (1 hour cache)
 
-**Cache Management** (admin routes: `$ID_TOKEN` must be the ID token of a signed-in member of the `admins` group; other users get 403):
+**Cache Management** (admin routes: `$ID_TOKEN` must be the ID token of a signed-in member of the `admins` group; other users get 403, and so does everyone when `AUTH_ENABLED=false`):
 ```bash
 # View cache statistics
 curl -H "Authorization: Bearer $ID_TOKEN" http://localhost:3001/api/admin/cache-stats
