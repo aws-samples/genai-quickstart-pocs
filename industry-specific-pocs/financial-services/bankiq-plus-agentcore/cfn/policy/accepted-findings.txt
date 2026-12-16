@@ -1,0 +1,16 @@
+# cfn-guard findings that are accepted for this sample. Format: <template> <RULE_NAME>  # reason
+# A new FAIL that is not listed here fails the check (see run-cfn-guard.sh).
+
+# --- Findings on resources added for the CloudFront-only ALB origin (intentional for a sample) ---
+backend.yaml SECRETSMANAGER_ROTATION_ENABLED_CHECK  # Header token is shared by two stacks; rotating it needs a coordinated CloudFront and ALB update. Documented in docs/DEPLOYMENT_GUIDE.md.
+backend.yaml SECRETSMANAGER_USING_CMK               # Uses the default aws/secretsmanager key; a customer managed key adds cost and setup for a sample.
+backend.yaml LAMBDA_INSIDE_VPC                      # The prefix-list lookup function only calls the EC2 API once per deploy; placing it in the VPC would need a NAT gateway or an EC2 interface endpoint.
+
+# --- Existing findings outside the scope of the CloudFront-only ALB change (not fixed here) ---
+backend.yaml CLOUDWATCH_LOG_GROUP_ENCRYPTED         # ECS LogGroup has no KmsKeyId.
+frontend.yaml S3_BUCKET_SSL_REQUESTS_ONLY           # FrontendBucketPolicy has no aws:SecureTransport deny statement.
+prerequisites.yaml IAM_NO_INLINE_POLICY_CHECK       # IAM roles use inline policies.
+prerequisites.yaml SUBNET_AUTO_ASSIGN_PUBLIC_IP_DISABLED  # Public subnets map public IPs on launch.
+prerequisites.yaml S3_BUCKET_LOGGING_ENABLED        # Buckets have no access logging.
+prerequisites.yaml NO_UNRESTRICTED_ROUTE_TO_IGW     # Public route table has a 0.0.0.0/0 route to the internet gateway.
+prerequisites.yaml S3_BUCKET_VERSIONING_ENABLED     # Not every bucket enables versioning.

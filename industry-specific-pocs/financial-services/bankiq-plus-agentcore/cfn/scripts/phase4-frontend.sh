@@ -13,7 +13,7 @@ FRONTEND_BUCKET=$(cat /tmp/frontend_bucket.txt)
 ALB_URL=$(cat /tmp/alb_url.txt)
 
 echo "Frontend Bucket: $FRONTEND_BUCKET"
-echo "Backend URL: $ALB_URL"
+echo "Backend ALB (reachable only through CloudFront): $ALB_URL"
 
 # Get script directory
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -60,7 +60,7 @@ echo "✅ DEPLOYMENT COMPLETE!"
 echo "=========================================="
 echo ""
 echo "Application URL: $APP_URL"
-echo "Backend API: $ALB_URL"
+echo "Backend API: ${APP_URL}/api (through CloudFront; the ALB only accepts CloudFront traffic)"
 echo "Agent ARN: $(cat /tmp/agent_arn.txt)"
 echo ""
 echo "Sign-up is admin-only. Create your first user with 'aws cognito-idp admin-create-user'"
