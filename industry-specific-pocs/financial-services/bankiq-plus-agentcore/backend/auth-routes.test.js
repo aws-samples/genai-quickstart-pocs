@@ -125,6 +125,9 @@ describe('job ownership', () => {
       const other = await call('get', path, undefined, OTHER);
       expect(other.status).toBe(404);
       expect(other.body).toEqual({ error: 'Job not found' });
+      const unknown = await call('get', path.replace(jobId, 'job-unknown'), undefined, OTHER);
+      expect(unknown.status).toBe(other.status);
+      expect(unknown.body).toEqual(other.body);
     }
   });
 });

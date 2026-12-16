@@ -1044,7 +1044,8 @@ const jobOwner = (req) => (req.user ? req.user.sub : undefined);
 // Another user's job gets the same 404 as an unknown id.
 const findOwnedJob = (req) => {
   const job = jobs.get(req.params.jobId);
-  return job && job.owner === jobOwner(req) ? job : undefined;
+  const owner = jobOwner(req);
+  return job && job.owner === owner && (owner !== undefined || !AUTH_ENABLED) ? job : undefined;
 };
 
 // Job status check endpoint
