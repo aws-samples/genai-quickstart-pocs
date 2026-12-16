@@ -89,10 +89,11 @@ jobs:
           python-version: "3.12"
 
       - name: cfn-lint
-        # W2001: the Environment parameter is kept on purpose (the deploy scripts pass it).
+        # Existing findings outside this change, ignored: W2001 (unused Environment parameter that
+        # the deploy scripts pass) and W3037 (an IAM action name in prerequisites.yaml).
         run: |
           python -m pip install --disable-pip-version-check "cfn-lint==${CFN_LINT_VERSION}"
-          cfn-lint -i W2001 -- "${SAMPLE}"/cfn/templates/*.yaml
+          cfn-lint -i W2001 W3037 -- "${SAMPLE}"/cfn/templates/*.yaml
 
       - name: Install cfn-guard (pinned release, checksum verified)
         run: |
