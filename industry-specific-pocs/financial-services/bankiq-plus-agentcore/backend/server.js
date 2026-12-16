@@ -1015,6 +1015,7 @@ app.post('/api/jobs/submit', async (req, res) => {
     inputText,
     sessionId,
     jobType: jobType || 'agent-invocation',
+    owner: jobOwner(req),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   });
@@ -1036,10 +1037,20 @@ app.post('/api/jobs/submit', async (req, res) => {
   res.json({ jobId, status: JOB_STATUS.PENDING });
 });
 
+// Jobs belong to the signed-in user who submitted them (Cognito sub). With
+// auth disabled (127.0.0.1 only) there is no user and the owner is undefined.
+const jobOwner = (req) => (req.user ? req.user.sub : undefined);
+
+// Another user's job gets the same 404 as an unknown id.
+const findOwnedJob = (req) => {
+  const job = jobs.get(req.params.jobId);
+  const owner = jobOwner(req);
+  return job && job.owner === owner && (owner !== undefined || !AUTH_ENABLED) ? job : undefined;
+};
+
 // Job status check endpoint
 app.get('/api/jobs/:jobId', (req, res) => {
-  const { jobId } = req.params;
-  const job = jobs.get(jobId);
+  const job = findOwnedJob(req);
 
   if (!job) {
     return res.status(404).json({ error: 'Job not found' });
@@ -1058,7 +1069,7 @@ app.get('/api/jobs/:jobId', (req, res) => {
 // Job result retrieval endpoint
 app.get('/api/jobs/:jobId/result', (req, res) => {
   const { jobId } = req.params;
-  const job = jobs.get(jobId);
+  const job = findOwnedJob(req);
 
   console.log(`[${new Date().toISOString()}] Job result request for ${jobId}`);
 

@@ -14,6 +14,7 @@ const { S3Client } = require('@aws-sdk/client-s3');
 const childProcess = require('child_process');
 
 const VALID = 'valid-test-token';
+const OTHER = 'other-user-token';
 const POOL = 'us-east-1_testpool';
 const CLIENT = 'test-app-client';
 
@@ -69,6 +70,7 @@ beforeAll(async () => {
   process.env.UPLOADED_DOCS_BUCKET = 'test-bucket';
   verifySpy = vi.spyOn(jwt, 'verify').mockImplementation((token, getKey, opts, cb) => {
     if (token === VALID) cb(null, { sub: 'user-1', email: 'u@example.com', token_use: 'id', aud: CLIENT });
+    else if (token === OTHER) cb(null, { sub: 'user-2', email: 'o@example.com', token_use: 'id', aud: CLIENT });
     else cb(new Error('invalid signature'));
   });
   vi.spyOn(childProcess, 'spawn').mockImplementation(fakeExtractor);
@@ -111,6 +113,22 @@ describe.each(PROTECTED)('%s %s', (method, path, body, okStatus) => {
     const res = await call(method, path, body, VALID);
     expect(res.status).not.toBe(401);
     expect(res.status).toBe(okStatus);
+  });
+});
+
+describe('job ownership', () => {
+  it('serves a job to its submitter and hides it from another signed-in user', async () => {
+    const submit = await call('post', '/api/jobs/submit', { inputText: 'hello' }, VALID);
+    const { jobId } = submit.body;
+    for (const path of [`/api/jobs/${jobId}`, `/api/jobs/${jobId}/result`]) {
+      expect((await call('get', path, undefined, VALID)).status).not.toBe(404);
+      const other = await call('get', path, undefined, OTHER);
+      expect(other.status).toBe(404);
+      expect(other.body).toEqual({ error: 'Job not found' });
+      const unknown = await call('get', path.replace(jobId, 'job-unknown'), undefined, OTHER);
+      expect(unknown.status).toBe(other.status);
+      expect(unknown.body).toEqual(other.body);
+    }
   });
 });
 
