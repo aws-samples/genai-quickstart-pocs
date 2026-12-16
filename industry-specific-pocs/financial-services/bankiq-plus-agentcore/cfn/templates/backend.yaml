@@ -36,6 +36,100 @@ Parameters:
 
 Resources:
   # ============================================================================
+  # CLOUDFRONT-ONLY ORIGIN ACCESS
+  # ============================================================================
+  # The ALB accepts traffic only from CloudFront (security group prefix list)
+  # and, within that, only requests that carry the secret X-Origin-Verify header.
+
+  OriginVerifySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: !Sub 'Value of the X-Origin-Verify header that CloudFront sends to the ${ProjectName} ALB'
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  PrefixListLookupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+        - !Ref PrefixListLookupPolicy
+
+  PrefixListLookupPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: ec2:DescribeManagedPrefixLists
+            Resource: '*'  # Describe actions do not support resource-level permissions
+
+  # Resolves the Region-specific ID of com.amazonaws.global.cloudfront.origin-facing.
+  # Source: cfn/lambda/cloudfront-prefix-list.js (kept identical by a unit test).
+  PrefixListLookupFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Looks up the CloudFront origin-facing managed prefix list ID
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Timeout: 30
+      Role: !GetAtt PrefixListLookupRole.Arn
+      Code:
+        ZipFile: |
+          const https = require('https');
+          const NAME = 'com.amazonaws.global.cloudfront.origin-facing';
+
+          exports.send = (event, status, reason, data, id, httpsLib = https) =>
+            new Promise((resolve, reject) => {
+              const body = JSON.stringify({
+                Status: status, Reason: reason, PhysicalResourceId: id, StackId: event.StackId,
+                RequestId: event.RequestId, LogicalResourceId: event.LogicalResourceId, Data: data,
+              });
+              const u = new URL(event.ResponseURL);
+              const req = httpsLib.request({
+                hostname: u.hostname, path: u.pathname + u.search, method: 'PUT',
+                headers: { 'content-type': '', 'content-length': Buffer.byteLength(body) },
+              }, (res) => { res.resume(); res.on('end', resolve); });
+              req.on('error', reject);
+              req.end(body);
+            });
+
+          exports.run = async (event, describe, send) => {
+            const id = event.PhysicalResourceId || 'cloudfront-origin-facing-prefix-list';
+            try {
+              if (event.RequestType === 'Delete') return await send(event, 'SUCCESS', 'deleted', {}, id);
+              const out = await describe({ Filters: [{ Name: 'prefix-list-name', Values: [NAME] }] });
+              const found = (out.PrefixLists || [])[0];
+              if (!found) return await send(event, 'FAILED', `Prefix list ${NAME} not found in this Region`, {}, id);
+              return await send(event, 'SUCCESS', 'ok', { PrefixListId: found.PrefixListId }, id);
+            } catch (e) {
+              return await send(event, 'FAILED', String(e.message || e), {}, id);
+            }
+          };
+
+          exports.handler = async (event) => {
+            const { EC2Client, DescribeManagedPrefixListsCommand } = require('@aws-sdk/client-ec2');
+            const ec2 = new EC2Client({});
+            return exports.run(event, (p) => ec2.send(new DescribeManagedPrefixListsCommand(p)), exports.send);
+          };
+
+  CloudFrontPrefixList:
+    Type: Custom::CloudFrontPrefixList
+    Properties:
+      ServiceToken: !GetAtt PrefixListLookupFunction.Arn
+
+  # ============================================================================
   # SECURITY GROUPS
   # ============================================================================
   
@@ -46,16 +140,14 @@ Resources:
       GroupDescription: Security group for ALB
       VpcId: !Ref VpcId
       SecurityGroupIngress:
+        # Only CloudFront origin-facing addresses may reach the ALB (HTTP only).
+        # The managed prefix list counts as 55 rules against the default quota
+        # of 60 rules per security group.
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          CidrIp: 0.0.0.0/0
-          Description: Allow HTTP from anywhere
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: 0.0.0.0/0
-          Description: Allow HTTPS from anywhere
+          SourcePrefixListId: !GetAtt CloudFrontPrefixList.PrefixListId
+          Description: Allow HTTP from CloudFront origin-facing addresses only
       Tags:
         - Key: Name
           Value: !Sub '${ProjectName}-alb-sg'
@@ -125,6 +217,25 @@ Resources:
       Port: 80
       Protocol: HTTP
       DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig:
+            StatusCode: '403'
+            ContentType: text/plain
+            MessageBody: Forbidden
+
+  # Forward only requests that carry the secret header CloudFront adds.
+  ALBListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ALBListener
+      Priority: 1
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-Origin-Verify
+            Values:
+              - !Sub '{{resolve:secretsmanager:${OriginVerifySecret}:SecretString:token}}'
+      Actions:
         - Type: forward
           TargetGroupArn: !Ref ALBTargetGroup
 
@@ -233,7 +344,9 @@ Resources:
   
   ECSService:
     Type: AWS::ECS::Service
-    DependsOn: ALBListener
+    DependsOn:
+      - ALBListener
+      - ALBListenerRule
     Properties:
       ServiceName: !Sub '${ProjectName}-backend-service'
       Cluster: !Ref ECSCluster
@@ -288,3 +401,9 @@ Outputs:
     Value: !GetAtt ECSService.Name
     Export:
       Name: !Sub '${AWS::StackName}-ServiceName'
+
+  OriginVerifySecretArn:
+    Description: ARN of the secret holding the X-Origin-Verify header value (the value itself is never output)
+    Value: !Ref OriginVerifySecret
+    Export:
+      Name: !Sub '${AWS::StackName}-OriginVerifySecretArn'

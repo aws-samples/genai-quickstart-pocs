@@ -1,0 +1,109 @@
+# Offline checks for the BankIQ+ sample: backend and CloudFormation template
+# tests (vitest), cfn-lint, and cfn-guard policy-as-code. No AWS credentials
+# and no AWS calls. See "Network Security" in
+# industry-specific-pocs/financial-services/bankiq-plus-agentcore/docs/DEPLOYMENT_GUIDE.md.
+name: BankIQ templates
+
+on:
+  pull_request:
+    paths:
+      - "industry-specific-pocs/financial-services/bankiq-plus-agentcore/backend/**"
+      - "industry-specific-pocs/financial-services/bankiq-plus-agentcore/cfn/**"
+      - ".github/workflows/bankiq-templates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "industry-specific-pocs/financial-services/bankiq-plus-agentcore/backend/**"
+      - "industry-specific-pocs/financial-services/bankiq-plus-agentcore/cfn/**"
+      - ".github/workflows/bankiq-templates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SAMPLE: industry-specific-pocs/financial-services/bankiq-plus-agentcore
+  CFN_LINT_VERSION: "1.63.0"
+  CFN_GUARD_VERSION: "3.4.0"
+  # SHA-256 of cfn-guard-v3-x86_64-ubuntu-latest.tar.gz in release 3.4.0.
+  CFN_GUARD_SHA256: "2abb404dfc4cd2d58fedbcc85231daaf85f33ab7d255ce329776e8a3080cf1c9"
+  # aws-cloudformation/aws-guard-rules-registry commit that provides the rule sets.
+  GUARD_RULES_REGISTRY_SHA: "7f7340c26ae5d5e8874651dbffeb12e0e9f505b6"
+
+jobs:
+  backend-tests:
+    name: backend-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the sample
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            industry-specific-pocs/financial-services/bankiq-plus-agentcore/backend
+            industry-specific-pocs/financial-services/bankiq-plus-agentcore/cfn
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        working-directory: ${{ env.SAMPLE }}/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Run tests (backend and CloudFormation template tests)
+        working-directory: ${{ env.SAMPLE }}/backend
+        run: npx vitest run
+
+  cfn-checks:
+    name: cfn-lint and cfn-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the sample
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            industry-specific-pocs/financial-services/bankiq-plus-agentcore/cfn
+
+      - name: Check out the AWS Guard Rules Registry
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aws-cloudformation/aws-guard-rules-registry
+          ref: ${{ env.GUARD_RULES_REGISTRY_SHA }}
+          path: guard-rules-registry
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: cfn-lint
+        # W2001: the Environment parameter is kept on purpose (the deploy scripts pass it).
+        run: |
+          python -m pip install --disable-pip-version-check "cfn-lint==${CFN_LINT_VERSION}"
+          cfn-lint -i W2001 -- "${SAMPLE}"/cfn/templates/*.yaml
+
+      - name: Install cfn-guard (pinned release, checksum verified)
+        run: |
+          gh release download "${CFN_GUARD_VERSION}" --repo aws-cloudformation/cloudformation-guard \
+            --pattern cfn-guard-v3-x86_64-ubuntu-latest.tar.gz --output cfn-guard.tar.gz
+          echo "${CFN_GUARD_SHA256}  cfn-guard.tar.gz" > cfn-guard.sha256
+          sha256sum --check cfn-guard.sha256
+          tar -xzf cfn-guard.tar.gz
+          echo "CFN_GUARD=$(find "$PWD" -name cfn-guard -type f | head -n1)" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: cfn-guard (Well-Architected security pillar rules and BankIQ+ origin protection rules)
+        run: '"${SAMPLE}/cfn/policy/run-cfn-guard.sh" "${CFN_GUARD}" "${PWD}/guard-rules-registry"'

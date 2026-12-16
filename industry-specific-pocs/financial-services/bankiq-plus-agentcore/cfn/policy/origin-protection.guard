@@ -1,0 +1,55 @@
+# BankIQ+ origin protection rules (cfn-guard 3.x).
+#
+# The ALB must only be reachable through CloudFront: no security group opens
+# a port to the internet, the ALB listener refuses requests by default, and
+# CloudFront sends the origin header that the listener rule checks.
+# Rules are written so that a template without the relevant resource type
+# skips the rule instead of failing.
+
+let security_groups = Resources.*[ Type == 'AWS::EC2::SecurityGroup' ]
+let standalone_ingress = Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ]
+let listeners = Resources.*[ Type == 'AWS::ElasticLoadBalancingV2::Listener' ]
+let distributions = Resources.*[ Type == 'AWS::CloudFront::Distribution' ]
+
+rule sg_no_ipv4_open_ingress when %security_groups !empty {
+    %security_groups.Properties.SecurityGroupIngress[ CidrIp exists ] {
+        CidrIp != '0.0.0.0/0'
+            <<Security group ingress must not allow 0.0.0.0/0. Use the CloudFront origin-facing prefix list.>>
+    }
+}
+
+rule sg_no_ipv6_open_ingress when %security_groups !empty {
+    %security_groups.Properties.SecurityGroupIngress[ CidrIpv6 exists ] {
+        CidrIpv6 != '::/0'
+            <<Security group ingress must not allow ::/0.>>
+    }
+}
+
+rule standalone_ingress_not_open when %standalone_ingress !empty {
+    %standalone_ingress.Properties {
+        when CidrIp exists {
+            CidrIp != '0.0.0.0/0'
+                <<AWS::EC2::SecurityGroupIngress must not allow 0.0.0.0/0.>>
+        }
+        when CidrIpv6 exists {
+            CidrIpv6 != '::/0'
+                <<AWS::EC2::SecurityGroupIngress must not allow ::/0.>>
+        }
+    }
+}
+
+rule listener_default_action_is_403 when %listeners !empty {
+    %listeners.Properties.DefaultActions[*] {
+        Type == 'fixed-response'
+            <<The listener default action must be a fixed response, not a forward.>>
+        FixedResponseConfig.StatusCode == '403'
+            <<The listener default action must return 403.>>
+    }
+}
+
+rule cloudfront_alb_origin_sends_origin_header when %distributions !empty {
+    %distributions.Properties.DistributionConfig.Origins[ CustomOriginConfig exists ] {
+        OriginCustomHeaders[ HeaderName == 'X-Origin-Verify' ] !empty
+            <<CloudFront custom origins must send the X-Origin-Verify header.>>
+    }
+}

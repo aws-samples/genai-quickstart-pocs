@@ -96,8 +96,13 @@ Resources:
               OriginReadTimeout: 60  # CloudFront max is 60 seconds (ALB handles longer timeouts)
               OriginKeepaliveTimeout: 60
             OriginCustomHeaders:
-              - HeaderName: X-Custom-Header
-                HeaderValue: !Sub '${ProjectName}-backend'
+              # Secret shared with the ALB listener rule in the backend stack.
+              # Resolved by CloudFormation from Secrets Manager at deploy time.
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Sub
+                  - '{{resolve:secretsmanager:${SecretArn}:SecretString:token}}'
+                  - SecretArn:
+                      Fn::ImportValue: !Sub '${BackendStackName}-OriginVerifySecretArn'
         
         DefaultCacheBehavior:
           TargetOriginId: S3Origin

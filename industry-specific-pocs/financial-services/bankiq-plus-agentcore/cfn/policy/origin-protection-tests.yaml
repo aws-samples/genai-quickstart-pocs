@@ -1,0 +1,160 @@
+# Tests for origin-protection.guard. Run: cfn-guard test -r origin-protection.guard -t origin-protection-tests.yaml
+- name: compliant ALB and CloudFront resources pass
+  input:
+    Resources:
+      AlbSg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 80
+              ToPort: 80
+              SourcePrefixListId: pl-0123456789abcdef0
+      Listener:
+        Type: AWS::ElasticLoadBalancingV2::Listener
+        Properties:
+          DefaultActions:
+            - Type: fixed-response
+              FixedResponseConfig:
+                StatusCode: '403'
+      Dist:
+        Type: AWS::CloudFront::Distribution
+        Properties:
+          DistributionConfig:
+            Origins:
+              - Id: ALBOrigin
+                CustomOriginConfig:
+                  OriginProtocolPolicy: http-only
+                OriginCustomHeaders:
+                  - HeaderName: X-Origin-Verify
+                    HeaderValue: x
+  expectations:
+    rules:
+      sg_no_ipv4_open_ingress: SKIP
+      sg_no_ipv6_open_ingress: SKIP
+      standalone_ingress_not_open: SKIP
+      listener_default_action_is_403: PASS
+      cloudfront_alb_origin_sends_origin_header: PASS
+
+- name: IPv4 internet ingress fails
+  input:
+    Resources:
+      AlbSg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 80
+              ToPort: 80
+              CidrIp: 0.0.0.0/0
+  expectations:
+    rules:
+      sg_no_ipv4_open_ingress: FAIL
+
+- name: open rule next to a prefix list rule still fails
+  input:
+    Resources:
+      AlbSg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 80
+              ToPort: 80
+              SourcePrefixListId: pl-0123456789abcdef0
+            - IpProtocol: tcp
+              FromPort: 80
+              ToPort: 80
+              CidrIp: 0.0.0.0/0
+  expectations:
+    rules:
+      sg_no_ipv4_open_ingress: FAIL
+
+- name: IPv4 internet ingress on 443 fails
+  input:
+    Resources:
+      AlbSg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 443
+              ToPort: 443
+              CidrIp: 0.0.0.0/0
+  expectations:
+    rules:
+      sg_no_ipv4_open_ingress: FAIL
+
+- name: IPv6 internet ingress fails
+  input:
+    Resources:
+      AlbSg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 80
+              ToPort: 80
+              CidrIpv6: ::/0
+  expectations:
+    rules:
+      sg_no_ipv6_open_ingress: FAIL
+
+- name: standalone ingress resource open to the internet fails
+  input:
+    Resources:
+      Extra:
+        Type: AWS::EC2::SecurityGroupIngress
+        Properties:
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+  expectations:
+    rules:
+      standalone_ingress_not_open: FAIL
+
+- name: forwarding default action fails
+  input:
+    Resources:
+      Listener:
+        Type: AWS::ElasticLoadBalancingV2::Listener
+        Properties:
+          DefaultActions:
+            - Type: forward
+              TargetGroupArn: arn
+  expectations:
+    rules:
+      listener_default_action_is_403: FAIL
+
+- name: fixed response with another status fails
+  input:
+    Resources:
+      Listener:
+        Type: AWS::ElasticLoadBalancingV2::Listener
+        Properties:
+          DefaultActions:
+            - Type: fixed-response
+              FixedResponseConfig:
+                StatusCode: '200'
+  expectations:
+    rules:
+      listener_default_action_is_403: FAIL
+
+- name: CloudFront ALB origin without the header fails
+  input:
+    Resources:
+      Dist:
+        Type: AWS::CloudFront::Distribution
+        Properties:
+          DistributionConfig:
+            Origins:
+              - Id: ALBOrigin
+                CustomOriginConfig:
+                  OriginProtocolPolicy: http-only
+                OriginCustomHeaders:
+                  - HeaderName: X-Custom-Header
+                    HeaderValue: x
+  expectations:
+    rules:
+      cloudfront_alb_origin_sends_origin_header: FAIL
