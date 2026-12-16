@@ -32,7 +32,11 @@ exports.run = async (event, describe, send) => {
     if (!found) return await send(event, 'FAILED', `Prefix list ${NAME} not found in this Region`, {}, id);
     return await send(event, 'SUCCESS', 'ok', { PrefixListId: found.PrefixListId }, id);
   } catch (e) {
-    return await send(event, 'FAILED', String(e.message || e), {}, id);
+    try {
+      return await send(event, 'FAILED', String(e.message || e), {}, id);
+    } catch (e2) {
+      console.error(e2.message);
+    }
   }
 };
 

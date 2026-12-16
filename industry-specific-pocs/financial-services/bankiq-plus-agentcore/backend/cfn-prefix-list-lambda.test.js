@@ -40,6 +40,19 @@ describe('cloudfront-prefix-list custom resource: run()', () => {
     }
   });
 
+  it('failure response that cannot be delivered is logged (message only) and does not throw', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const send = vi.fn().mockRejectedValue(new Error('PUT failed https://cfn-response.example.com/bucket/key?sig=abc'));
+      await expect(fn.run(event(), vi.fn().mockRejectedValue(new Error('ec2 down')), send)).resolves.toBeUndefined();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith('PUT failed https://cfn-response.example.com/bucket/key?sig=abc');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('Delete: succeeds without calling EC2', async () => {
     const describe_ = vi.fn();
     const send = vi.fn().mockResolvedValue();

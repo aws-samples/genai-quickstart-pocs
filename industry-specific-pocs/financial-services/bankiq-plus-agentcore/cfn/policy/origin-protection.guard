@@ -9,6 +9,7 @@
 let security_groups = Resources.*[ Type == 'AWS::EC2::SecurityGroup' ]
 let standalone_ingress = Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ]
 let listeners = Resources.*[ Type == 'AWS::ElasticLoadBalancingV2::Listener' ]
+let listener_rules = Resources.*[ Type == 'AWS::ElasticLoadBalancingV2::ListenerRule' ]
 let distributions = Resources.*[ Type == 'AWS::CloudFront::Distribution' ]
 
 rule sg_no_ipv4_open_ingress when %security_groups !empty {
@@ -51,5 +52,23 @@ rule cloudfront_alb_origin_sends_origin_header when %distributions !empty {
     %distributions.Properties.DistributionConfig.Origins[ CustomOriginConfig exists ] {
         OriginCustomHeaders[ HeaderName == 'X-Origin-Verify' ] !empty
             <<CloudFront custom origins must send the X-Origin-Verify header.>>
+    }
+}
+
+rule listener_rule_requires_origin_header when %listener_rules !empty {
+    %listener_rules.Properties.Conditions[*] {
+        Field == 'http-header'
+            <<Listener rules must match on an HTTP header.>>
+        HttpHeaderConfig.HttpHeaderName == 'X-Origin-Verify'
+            <<Listener rules must require the X-Origin-Verify header.>>
+    }
+}
+
+rule outputs_do_not_expose_secrets when Outputs exists {
+    Outputs.*.Value {
+        when 'Fn::Sub' exists {
+            'Fn::Sub' != /resolve:secretsmanager/
+                <<Outputs must not contain Secrets Manager dynamic references.>>
+        }
     }
 }

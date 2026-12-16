@@ -8,7 +8,6 @@ backend.yaml LAMBDA_INSIDE_VPC                      # The prefix-list lookup fun
 
 # --- Existing findings outside the scope of the CloudFront-only ALB change (not fixed here) ---
 backend.yaml CLOUDWATCH_LOG_GROUP_ENCRYPTED         # ECS LogGroup has no KmsKeyId.
-backend.yaml ALB_HTTP_DROP_INVALID_HEADER_ENABLED   # ALB does not set routing.http.drop_invalid_header_fields.enabled.
 frontend.yaml S3_BUCKET_SSL_REQUESTS_ONLY           # FrontendBucketPolicy has no aws:SecureTransport deny statement.
 prerequisites.yaml IAM_NO_INLINE_POLICY_CHECK       # IAM roles use inline policies.
 prerequisites.yaml SUBNET_AUTO_ASSIGN_PUBLIC_IP_DISABLED  # Public subnets map public IPs on launch.

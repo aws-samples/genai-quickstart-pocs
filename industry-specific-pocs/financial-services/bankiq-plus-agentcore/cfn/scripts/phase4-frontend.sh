@@ -13,7 +13,7 @@ FRONTEND_BUCKET=$(cat /tmp/frontend_bucket.txt)
 ALB_URL=$(cat /tmp/alb_url.txt)
 
 echo "Frontend Bucket: $FRONTEND_BUCKET"
-echo "Backend URL: $ALB_URL"
+echo "Backend ALB (reachable only through CloudFront): $ALB_URL"
 
 # Get script directory
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"

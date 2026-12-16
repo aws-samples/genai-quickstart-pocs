@@ -158,3 +158,60 @@
   expectations:
     rules:
       cloudfront_alb_origin_sends_origin_header: FAIL
+
+- name: listener rule matching the origin header passes
+  input:
+    Resources:
+      Rule:
+        Type: AWS::ElasticLoadBalancingV2::ListenerRule
+        Properties:
+          Conditions:
+            - Field: http-header
+              HttpHeaderConfig:
+                HttpHeaderName: X-Origin-Verify
+                Values: [x]
+    Outputs:
+      Url:
+        Value: !Sub 'http://${Alb.DNSName}'
+  expectations:
+    rules:
+      listener_rule_requires_origin_header: PASS
+      outputs_do_not_expose_secrets: PASS
+
+- name: listener rule without the header condition fails
+  input:
+    Resources:
+      Rule:
+        Type: AWS::ElasticLoadBalancingV2::ListenerRule
+        Properties:
+          Conditions:
+            - Field: path-pattern
+              PathPatternConfig:
+                Values: [/*]
+  expectations:
+    rules:
+      listener_rule_requires_origin_header: FAIL
+
+- name: listener rule with a different header fails
+  input:
+    Resources:
+      Rule:
+        Type: AWS::ElasticLoadBalancingV2::ListenerRule
+        Properties:
+          Conditions:
+            - Field: http-header
+              HttpHeaderConfig:
+                HttpHeaderName: X-Other
+                Values: [x]
+  expectations:
+    rules:
+      listener_rule_requires_origin_header: FAIL
+
+- name: output with a Secrets Manager dynamic reference fails
+  input:
+    Outputs:
+      Leak:
+        Value: !Sub '{{resolve:secretsmanager:${Secret}:SecretString:token}}'
+  expectations:
+    rules:
+      outputs_do_not_expose_secrets: FAIL

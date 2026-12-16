@@ -258,8 +258,7 @@ echo "$FRONTEND_BUCKET" > /tmp/frontend_bucket.txt
 
 echo ""
 echo "✅ PHASE 3 COMPLETE"
-echo "Backend URL: $BACKEND_URL"
-echo "ALB URL: $ALB_URL"
+echo "Backend ALB (reachable only through CloudFront, call the API through the CloudFront URL): $ALB_URL"
 echo ""
 echo "Next: Run phase4-frontend.sh"
 

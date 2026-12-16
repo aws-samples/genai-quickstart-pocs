@@ -258,6 +258,13 @@ describe('BankIQ+ CloudFormation: ALB reachable only through CloudFront', () => 
       ]);
     });
 
+    it('ALB drops invalid header fields and keeps the long idle timeout', () => {
+      expect(backend.Resources.ApplicationLoadBalancer.Properties.LoadBalancerAttributes).toEqual([
+        { Key: 'idle_timeout.timeout_seconds', Value: '300' },
+        { Key: 'routing.http.drop_invalid_header_fields.enabled', Value: 'true' },
+      ]);
+    });
+
     it('stays an HTTP:80 listener (no HTTPS listener, no WAF added)', () => {
       expect(listener.Port).toBe(80);
       expect(listener.Protocol).toBe('HTTP');
