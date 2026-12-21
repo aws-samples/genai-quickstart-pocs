@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from bedrock_agentcore import BedrockAgentCoreApp
 from agent_config import create_strands_agent
 
@@ -16,13 +17,17 @@ def abbreviate_model(model_id):
         'us.anthropic.claude-3-5-haiku-20241022-v1:0': 'haiku-3-5',
         'us.anthropic.claude-sonnet-4-20250514-v1:0': 'sonnet-4'
     }
-    return model_abbreviations.get(model_id, 'unknown-model')
+    return model_abbreviations.get(model_id)
+
+ALLOWED_PERSONALITIES = {'pe', 'mcp', 'analyst'}
+OWNER_ID_PATTERN = re.compile(r'[0-9a-f]{32}')
+SESSION_ID_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}')
 
 @app.entrypoint
 async def agent_invocation(payload):
     user_message = payload.get("prompt", "No prompt found in input...")
-    model_selected = payload.get("model", "us.amazon.nova-micro-v1:0")
-    model_persona = payload.get("personality", "basic")
+    model_selected = payload.get("model", "us.amazon.nova-pro-v1:0")
+    model_persona = payload.get("personality", "pe")
     session_id = payload.get("session_id", "default-session")
     s3_session_bucket = payload.get("s3sessionbucket", "")
     fund_documents_bucket = payload.get("fund_documents_bucket", "")
@@ -39,18 +44,23 @@ async def agent_invocation(payload):
     
     print(f'Request - Model: {model_selected}, Personality: {model_persona}, Session: {session_id}, S3 Bucket: {s3_session_bucket}, Fund Bucket: {fund_documents_bucket}, KB ID: {knowledge_base_id}')
     
-    # Split session ID on hyphen to get username and session
-    if '-' in session_id:
-        username, actual_session_id = session_id.split('-', 1)  # Split only on first hyphen
-        model_abbrev = abbreviate_model(model_selected)
-        s3_prefix = f"{username}/{model_abbrev}"  # username/model format
-        print(f'Split session - Username: {username}, Session ID: {actual_session_id}, Model: {model_selected} -> {model_abbrev}, S3 Prefix: {s3_prefix}')
-    else:
-        # Fallback if no hyphen found
-        actual_session_id = session_id
-        model_abbrev = abbreviate_model(model_selected)
-        s3_prefix = f"default/{model_abbrev}"  # default/model format
-        print(f'No hyphen in session ID, using default prefix: {s3_prefix}')
+    # The owner id is set by the stream Lambda from the verified caller identity; the S3 prefix
+    # is built from it, never from the client-chosen session id. Fail closed if it is absent
+    # whenever sessions are stored in S3 (without a session bucket nothing is stored).
+    # The runtime trusts this value, so only the stream Lambda should hold
+    # bedrock-agentcore:InvokeAgentRuntime on this runtime; anyone else with that permission can set it.
+    owner_id = payload.get("owner_id", "")
+    model_abbrev = abbreviate_model(model_selected)
+    if (not isinstance(session_id, str) or not SESSION_ID_PATTERN.fullmatch(session_id)
+            or model_abbrev is None or model_persona not in ALLOWED_PERSONALITIES
+            or (s3_session_bucket and (not isinstance(owner_id, str)
+                                       or not OWNER_ID_PATTERN.fullmatch(owner_id)))):
+        logger.warning("Rejected invocation: missing owner or invalid session, model or personality")
+        yield {"type": "error", "message": "Invalid request."}
+        yield {"type": "done"}
+        return
+    actual_session_id = session_id
+    s3_prefix = f"{owner_id}/{model_abbrev}" if s3_session_bucket else None  # owner/model format
 
     # Handle MCP vs Local personality with completely different flows
     if model_persona == 'mcp':

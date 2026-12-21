@@ -8,12 +8,20 @@ on:
     paths:
       - "agents-quickstart-pocs/nova-sonic-language-translator/backend/**"
       - "industry-specific-pocs/financial-services/pe_fund_redemptions/genai/**"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/amplify/functions/bedrock-agent-stream/**"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/package.json"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/package-lock.json"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/vitest.config.ts"
       - ".github/workflows/error-exposure-tests.yml"
   push:
     branches: [main]
     paths:
       - "agents-quickstart-pocs/nova-sonic-language-translator/backend/**"
       - "industry-specific-pocs/financial-services/pe_fund_redemptions/genai/**"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/amplify/functions/bedrock-agent-stream/**"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/package.json"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/package-lock.json"
+      - "industry-specific-pocs/financial-services/pe_fund_redemptions/vitest.config.ts"
       - ".github/workflows/error-exposure-tests.yml"
   workflow_dispatch:
 
@@ -62,7 +70,7 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: true
           sparse-checkout: |
-            industry-specific-pocs/financial-services/pe_fund_redemptions/genai
+            industry-specific-pocs/financial-services/pe_fund_redemptions
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -75,3 +83,17 @@ jobs:
       - name: Run tests (locked dependencies)
         working-directory: industry-specific-pocs/financial-services/pe_fund_redemptions/genai
         run: uv run --frozen --group dev pytest tests -q
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install Node dependencies (locked)
+        working-directory: industry-specific-pocs/financial-services/pe_fund_redemptions
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run stream function tests
+        # The AgentCore client is mocked in the tests, so no AWS calls are made.
+        working-directory: industry-specific-pocs/financial-services/pe_fund_redemptions
+        run: npx vitest run amplify/functions/bedrock-agent-stream
