@@ -1,0 +1,93 @@
+# Repo-local policy rules for the text-to-speech EC2 template (cfn-guard 3.x).
+# Rules skip when the template has no resource of the relevant type.
+
+let security_groups = Resources.*[ Type == 'AWS::EC2::SecurityGroup' ]
+let standalone_ingress = Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ]
+let instances = Resources.*[ Type == 'AWS::EC2::Instance' ]
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+
+rule sg_no_open_ipv4_ingress when %security_groups !empty {
+    %security_groups.Properties.SecurityGroupIngress[ CidrIp exists ] {
+        when CidrIp is_string {
+            CidrIp != '0.0.0.0/0'
+                <<Security group ingress must not allow 0.0.0.0/0.>>
+        }
+    }
+}
+
+rule sg_no_open_ipv6_ingress when %security_groups !empty {
+    %security_groups.Properties.SecurityGroupIngress[ CidrIpv6 exists ] {
+        CidrIpv6 != '::/0'
+            <<Security group ingress must not allow ::/0.>>
+    }
+}
+
+rule sg_no_ssh_ingress when %security_groups !empty {
+    %security_groups.Properties.SecurityGroupIngress[ IpProtocol exists ] {
+        IpProtocol != '-1'
+            <<No all-traffic ingress rules (it includes SSH).>>
+        when FromPort exists {
+            # The port range must not cover 22.
+            FromPort > 22 or ToPort < 22
+                <<No inbound SSH, including port ranges that cover 22. Use Systems Manager Session Manager.>>
+        }
+    }
+}
+
+rule standalone_ingress_not_open when %standalone_ingress !empty {
+    %standalone_ingress.Properties {
+        when CidrIp exists {
+            CidrIp != '0.0.0.0/0'
+                <<AWS::EC2::SecurityGroupIngress must not allow 0.0.0.0/0.>>
+        }
+        IpProtocol != '-1'
+            <<No all-traffic ingress rules (it includes SSH).>>
+        when FromPort exists {
+            FromPort > 22 or ToPort < 22
+                <<No inbound SSH, including port ranges that cover 22. Use Systems Manager Session Manager.>>
+        }
+    }
+}
+
+rule instance_requires_imdsv2 when %instances !empty {
+    %instances.Properties.MetadataOptions.HttpTokens == 'required'
+        <<EC2 instances must require IMDSv2 (MetadataOptions.HttpTokens: required).>>
+}
+
+rule instance_volumes_encrypted when %instances !empty {
+    %instances.Properties.BlockDeviceMappings[*].Ebs.Encrypted == true
+        <<EC2 instance EBS volumes must set Encrypted: true.>>
+}
+
+rule role_no_full_access_managed_policies when %roles !empty {
+    %roles.Properties.ManagedPolicyArns[*] != /FullAccess$/
+    %roles.Properties.ManagedPolicyArns[*] != /AdministratorAccess/
+    %roles.Properties.ManagedPolicyArns[*] != /PowerUserAccess/
+        <<Do not attach *FullAccess, AdministratorAccess or PowerUserAccess managed policies. Write a scoped inline policy.>>
+}
+
+rule role_inline_policy_not_wildcard_action when %roles !empty {
+    %roles.Properties.Policies[*].PolicyDocument.Statement[ Effect == 'Allow' ] {
+        Action != '*'
+        Action != 's3:*'
+            <<Inline policy statements must not allow "*" or "s3:*".>>
+    }
+}
+
+# Evaluates the plain-string and the Fn::Sub forms of Resource.
+rule role_s3_object_actions_not_account_wide when %roles !empty {
+    let s3_object_statements = %roles.Properties.Policies[*].PolicyDocument.Statement[ Effect == 'Allow' Action[*] == /^s3:(Put|Get)Object/ ]
+    when %s3_object_statements !empty {
+        %s3_object_statements {
+            when Resource is_string {
+                Resource != '*'
+                Resource != /:::\*$/
+                    <<S3 object actions must be scoped to a bucket, not all buckets.>>
+            }
+            when Resource is_struct {
+                Resource."Fn::Sub" != /:::\*$/
+                    <<S3 object actions must be scoped to a bucket, not all buckets.>>
+            }
+        }
+    }
+}

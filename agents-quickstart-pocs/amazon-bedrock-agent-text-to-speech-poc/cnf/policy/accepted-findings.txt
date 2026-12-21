@@ -1,0 +1,5 @@
+# cfn-guard findings accepted for this sample. Format: <template> <RULE_NAME>  # reason
+# A new FAIL that is not listed here fails the check (see run-cfn-guard.sh).
+ec2-streamlit-termplate.yaml IAM_NO_INLINE_POLICY_CHECK            # Scoped inline policy (one bucket prefix, one Region) keeps the sample to one template.
+ec2-streamlit-termplate.yaml SUBNET_AUTO_ASSIGN_PUBLIC_IP_DISABLED # MapPublicIpOnLaunch is a parameter (default false); the rule cannot resolve the parameter value. Access is through the Elastic IP.
+ec2-streamlit-termplate.yaml NO_UNRESTRICTED_ROUTE_TO_IGW          # The instance needs outbound internet for package installs and AWS APIs.

@@ -100,16 +100,14 @@ Follow the sample and ensure the Lambda execution role includes:
     {
       "Effect": "Allow",
       "Action": [
-        "s3:*",
-        "s3-object-lambda:*"
+        "s3:GetObject",
+        "s3:PutObject"
       ],
-      "Resource": "*"
+      "Resource": "arn:aws:s3:::<S3-Bucket-Name>/*"
     },
     {
       "Effect": "Allow",
-      "Action": [
-        "polly:*"
-      ],
+      "Action": "polly:SynthesizeSpeech",
       "Resource": "*"
     }
   ]
@@ -158,7 +156,13 @@ Example response:
 ### 4. Deploy and Configure Streamlit Application
 
 #### Option A: Deploy on EC2 (Recommended for Production)
-1. Deploy the CloudFormation template: `cnf/ec2-streamlit-template.yaml`
+1. Deploy the CloudFormation template: `cnf/ec2-streamlit-termplate.yaml`
+   - `AllowedIngressCidr` (required): the IPv4 range allowed to reach the app on port 8501, for example your own address as `203.0.113.10/32`. Prefixes shorter than /16 (including `0.0.0.0/0`) are rejected.
+   - `S3BucketName` (required): the bucket the app writes audio to (the `S3_BUCKET_NAME` value in `streamlit_app/tts.py`). The instance role can only read and write the `output/` prefix of this bucket.
+   - Deploy the stack in the same AWS Region as the Bedrock agent. The instance role allows `bedrock:InvokeAgent` only on agent aliases in the stack's Region.
+   - `MapPublicIpOnLaunch` defaults to `false`. The instance is reached through the Elastic IP the template creates.
+   - The instance has no inbound SSH. Open a shell with AWS Systems Manager Session Manager from the EC2 console (Connect, Session Manager).
+   - The instance requires IMDSv2 and uses an encrypted root volume.
 
 2. Update the configuration with your agent details:
    ```bash

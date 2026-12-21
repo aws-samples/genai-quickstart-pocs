@@ -1,0 +1,232 @@
+# Tests for ec2-streamlit.guard. Run: cfn-guard test -r ec2-streamlit.guard -t ec2-streamlit-tests.yaml
+- name: compliant template passes
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 8501
+              ToPort: 8501
+              CidrIp: 203.0.113.10/32
+      Instance:
+        Type: AWS::EC2::Instance
+        Properties:
+          MetadataOptions:
+            HttpTokens: required
+          BlockDeviceMappings:
+            - DeviceName: /dev/sda1
+              Ebs:
+                Encrypted: true
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          ManagedPolicyArns:
+            - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action:
+                      - s3:PutObject
+                      - s3:GetObject
+                    Resource: arn:aws:s3:::my-bucket/output/*
+  expectations:
+    rules:
+      sg_no_open_ipv4_ingress: PASS
+      sg_no_ssh_ingress: PASS
+      instance_requires_imdsv2: PASS
+      instance_volumes_encrypted: PASS
+      role_no_full_access_managed_policies: PASS
+      role_inline_policy_not_wildcard_action: PASS
+      role_s3_object_actions_not_account_wide: PASS
+
+- name: open SSH fails
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 22
+              ToPort: 22
+              CidrIp: 0.0.0.0/0
+  expectations:
+    rules:
+      sg_no_open_ipv4_ingress: FAIL
+      sg_no_ssh_ingress: FAIL
+
+- name: missing IMDSv2 and unencrypted volume fail
+  input:
+    Resources:
+      Instance:
+        Type: AWS::EC2::Instance
+        Properties:
+          MetadataOptions:
+            HttpTokens: optional
+          BlockDeviceMappings:
+            - DeviceName: /dev/sda1
+              Ebs:
+                Encrypted: false
+  expectations:
+    rules:
+      instance_requires_imdsv2: FAIL
+      instance_volumes_encrypted: FAIL
+
+- name: full access managed policy and wildcard resource fail
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          ManagedPolicyArns:
+            - arn:aws:iam::aws:policy/AmazonS3FullAccess
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action: s3:PutObject
+                    Resource: '*'
+  expectations:
+    rules:
+      role_no_full_access_managed_policies: FAIL
+      role_s3_object_actions_not_account_wide: FAIL
+
+- name: wildcard actions fail in string and list form
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action: '*'
+                    Resource: arn:aws:s3:::b/*
+                  - Effect: Allow
+                    Action:
+                      - s3:*
+                    Resource: arn:aws:s3:::b/*
+  expectations:
+    rules:
+      role_inline_policy_not_wildcard_action: FAIL
+
+- name: wildcard actions fail in string and list form
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action: '*'
+                    Resource: arn:aws:s3:::b/*
+                  - Effect: Allow
+                    Action:
+                      - s3:*
+                    Resource: arn:aws:s3:::b/*
+  expectations:
+    rules:
+      role_inline_policy_not_wildcard_action: FAIL
+
+- name: port ranges that cover 22 and all-traffic ingress fail
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 0
+              ToPort: 65535
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: tcp
+              FromPort: 21
+              ToPort: 23
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: '-1'
+              CidrIp: 203.0.113.10/32
+  expectations:
+    rules:
+      sg_no_ssh_ingress: FAIL
+
+- name: ranges that do not cover 22 pass
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 23
+              ToPort: 9000
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: tcp
+              FromPort: 8501
+              ToPort: 8501
+              CidrIp: 203.0.113.10/32
+  expectations:
+    rules:
+      sg_no_ssh_ingress: PASS
+
+- name: administrator and power user managed policies fail
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          ManagedPolicyArns:
+            - arn:aws:iam::aws:policy/AdministratorAccess
+            - arn:aws:iam::aws:policy/PowerUserAccess
+  expectations:
+    rules:
+      role_no_full_access_managed_policies: FAIL
+
+- name: S3 object actions fail on account-wide Fn::Sub and list resources
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action:
+                      - s3:PutObject
+                      - s3:GetObject
+                    Resource:
+                      Fn::Sub: 'arn:${AWS::Partition}:s3:::*'
+  expectations:
+    rules:
+      role_s3_object_actions_not_account_wide: FAIL
+
+- name: S3 object actions pass on a scoped Fn::Sub resource
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action:
+                      - s3:PutObject
+                      - s3:GetObject
+                    Resource:
+                      Fn::Sub: 'arn:${AWS::Partition}:s3:::${S3BucketName}/output/*'
+  expectations:
+    rules:
+      role_s3_object_actions_not_account_wide: PASS

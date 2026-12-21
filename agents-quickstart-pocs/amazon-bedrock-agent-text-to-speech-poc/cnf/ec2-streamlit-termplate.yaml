@@ -11,9 +11,11 @@ Parameters:
       - t3.medium
       - t3.large
   MapPublicIpOnLaunch:
-    Description: Disabled by default. Enable for public IP assignment for EC2 instance connect
+    Description: >-
+      Disabled by default. The instance gets its public address from the Elastic IP
+      in this template, so the subnet does not need to assign one at launch.
     Type: String
-    Default: true
+    Default: false
     AllowedValues:
       - false
       - true
@@ -25,6 +27,22 @@ Parameters:
     Description: VPC CIDR
     Type: String
     Default: 10.0.1.0/24
+  AllowedIngressCidr:
+    Description: >-
+      IPv4 CIDR range allowed to reach the Streamlit app on port 8501 (for example
+      your own address as a /32). Required. Prefixes shorter than /16 are rejected, so
+      open-to-the-world ranges such as 0.0.0.0/0 or 128.0.0.0/1 cannot be used.
+    Type: String
+    AllowedPattern: '^(?!0\.0\.0\.0/)((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)/(1[6-9]|2\d|3[0-2])$'
+    ConstraintDescription: Must be an IPv4 CIDR with a prefix of /16 to /32, such as 203.0.113.10/32. Wider ranges are not allowed.
+  S3BucketName:
+    Description: >-
+      Name of the existing S3 bucket the app uses for synthesized audio
+      (S3_BUCKET_NAME in streamlit_app/tts.py). The instance can only read and write
+      the output/ prefix of this bucket.
+    Type: String
+    AllowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
+    ConstraintDescription: Must be a valid S3 bucket name.
 
 Resources:
   # Create a VPC
@@ -88,31 +106,31 @@ Resources:
       SubnetId: !Ref Subnet
       RouteTableId: !Ref RouteTable
 
-  # Create a Security Group to allow HTTP traffic on port 8501 and SSH traffic
+  # Security Group: Streamlit port 8501 from AllowedIngressCidr only.
+  # No inbound SSH. Use AWS Systems Manager Session Manager to get a shell.
   InstanceSecurityGroup:
     Type: 'AWS::EC2::SecurityGroup'
     Properties:
-      GroupDescription: Allow HTTP traffic on port 8501 and SSH traffic
+      GroupDescription: Allow Streamlit traffic on port 8501 from AllowedIngressCidr. No inbound SSH.
       VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 8501
           ToPort: 8501
-          CidrIp: 18.237.140.160/32
+          CidrIp: !Ref AllowedIngressCidr
+          Description: Streamlit app
+      # Outbound web traffic only (package installs, AWS APIs, Systems Manager).
+      SecurityGroupEgress:
         - IpProtocol: tcp
-          FromPort: 22
-          ToPort: 22
+          FromPort: 443
+          ToPort: 443
           CidrIp: 0.0.0.0/0
-
-  # Security Group Egress Rule
-  InstanceSecurityGroupEgress:
-    Type: 'AWS::EC2::SecurityGroupEgress'
-    Properties:
-      GroupId: !Ref InstanceSecurityGroup
-      IpProtocol: -1  # Allows all outbound traffic
-      FromPort: -1
-      ToPort: -1
-      CidrIp: 0.0.0.0/0
+          Description: HTTPS to AWS APIs, Systems Manager and package sources
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: HTTP for Ubuntu package mirrors
 
   # Create an IAM Role for the EC2 instance to use SSM and Amazon Bedrock
   EC2Role:
@@ -126,12 +144,37 @@ Resources:
               Service: ec2.amazonaws.com
             Action: sts:AssumeRole
       ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/AmazonBedrockFullAccess
-        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore  # Managed policy for SSM permissions
-        - arn:aws:iam::aws:policy/AmazonS3FullAccess  # Managed policy for S3 access
-        - arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess  # Managed policy for EC2 read access
-        - arn:aws:iam::aws:policy/EC2InstanceConnect
-        - arn:aws:iam::aws:policy/AmazonPollyFullAccess # Managed policy for Amazon Polly access
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore  # Session Manager access
+      Policies:
+        - PolicyName: StreamlitAppAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Call the Bedrock agent (agent aliases in this account and Region only)
+              - Sid: InvokeBedrockAgent
+                Effect: Allow
+                Action: bedrock:InvokeAgent
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:agent-alias/*'
+              # Polly SynthesizeSpeech does not support resource-level permissions
+              - Sid: SynthesizeSpeech
+                Effect: Allow
+                Action: polly:SynthesizeSpeech
+                Resource: '*'
+              # Write, read and presign audio files under output/ in the one app bucket
+              - Sid: AudioObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${S3BucketName}/output/*'
+              # head_object needs ListBucket to report a missing key as 404
+              - Sid: ListAudioPrefix
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${S3BucketName}'
+                Condition:
+                  StringLike:
+                    's3:prefix': 'output/*'
 
   # Create an Instance Profile for the EC2 instance
   InstanceProfile:
@@ -145,18 +188,29 @@ Resources:
     Type: 'AWS::EC2::Instance'
     Properties:
       InstanceType: !Ref InstanceType
-      ImageId: !Sub "{{resolve:ssm:/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id}}"
+      ImageId: "{{resolve:ssm:/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id}}"
       IamInstanceProfile: !Ref InstanceProfile
       SecurityGroupIds:
         - !Ref InstanceSecurityGroup
       SubnetId: !Ref Subnet
       EbsOptimized: true  # Enable EBS optimization
+      MetadataOptions:
+        HttpTokens: required  # Require IMDSv2
+        HttpEndpoint: enabled
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1  # Ubuntu root volume
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 16
+            Encrypted: true
+            DeleteOnTermination: true
       Monitoring: true  # Enable detailed monitoring
       Tags:
         - Key: Name
           Value: EC2-Streamlit-App
       UserData:
-        Fn::Base64: !Sub |
+        Fn::Base64: |
           #!/bin/bash -xe
           exec > >(tee /var/log/user-data.log|logger -t user-data -s 2>/dev/console) 2>&1
           apt-get update -y
