@@ -210,3 +210,27 @@ This will automatically remove all created DynamoDB tables and associated data.
 
 
 This POC demonstrates how to build intelligent, AI-powered interfaces for NoSQL databases using Amazon Bedrock and DynamoDB, providing natural language access to complex business data with enterprise-grade performance and security.
+
+
+## Read-only access for generated PartiQL
+
+The PartiQL statement built from the user's question is checked before it is sent to DynamoDB (`src/utils/partiql_validation.py`). Only a single `SELECT` is executed. `INSERT`, `UPDATE`, `DELETE`, other statements, a second statement after `;`, comments and unterminated quotes are rejected and nothing is sent to DynamoDB; the query then returns no results.
+
+This check is a second layer. Also run the application with an IAM identity that can only read, so a missed case still cannot change data. For the app's query path, allow `dynamodb:PartiQLSelect` and do not allow `dynamodb:PartiQLInsert`, `dynamodb:PartiQLUpdate` or `dynamodb:PartiQLDelete`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["dynamodb:PartiQLSelect", "dynamodb:Scan", "dynamodb:Query", "dynamodb:GetItem", "dynamodb:DescribeTable", "dynamodb:ListTables"],
+      "Resource": "arn:aws:dynamodb:<region>:<account-id>:table/*"
+    }
+  ]
+}
+```
+
+Narrow `Resource` to the sample tables (and their indexes, `table/<name>/index/*`) in your account. Also allow `bedrock:InvokeModel` for the models the app uses. Use an identity that can create tables and write items only for the sample data load (`setup.py`) and for cleanup.
+
+**Impact on deployers:** a generated statement that is not a single `SELECT` now returns no results instead of running. Use a read-only identity for the running app if you want IAM to enforce the same rule. No new dependency.

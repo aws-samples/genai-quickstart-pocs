@@ -9,6 +9,8 @@ import json
 from decimal import Decimal
 from typing import List, Dict, Any, Optional
 
+from src.utils.partiql_validation import validate_readonly_partiql
+
 # Load environment variables
 load_dotenv()
 
@@ -84,7 +86,9 @@ def execute_partiql_query(query_dict):
         partiql_statement = query_dict.get('partiql_statement')
         if not partiql_statement:
             raise ValueError("PartiQL statement is required")
-        
+
+        # Only a single read-only SELECT is run; anything else raises UnsafePartiQLError.
+        partiql_statement = validate_readonly_partiql(partiql_statement)
         
         # Execute PartiQL statement
         response = client.execute_statement(Statement=partiql_statement)
