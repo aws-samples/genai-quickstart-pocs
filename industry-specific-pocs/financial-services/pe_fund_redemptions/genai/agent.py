@@ -1,6 +1,9 @@
+import logging
 import os
 from bedrock_agentcore import BedrockAgentCoreApp
 from agent_config import create_strands_agent
+
+logger = logging.getLogger(__name__)
 
 app = BedrockAgentCoreApp()
 
@@ -127,16 +130,17 @@ async def agent_invocation(payload):
                         if isinstance(txt, str) and txt:
                             yield {"type": "token", "text": txt}
                             
-                except Exception as e:
-                    # optional: surface errors to UI
-                    yield {"type": "error", "message": str(e)}
+                except Exception:
+                    # Surface a generic error to the UI; details stay in the logs.
+                    logger.exception("Agent streaming failed")
+                    yield {"type": "error", "message": "The agent could not complete the request."}
 
                 # done marker for UI to stop spinners, etc.
                 yield {"type": "done"}
                 
-        except Exception as e:
-            print(f"❌ Failed to setup MCP: {e}")
-            yield {"type": "error", "message": f"MCP setup failed: {str(e)}"}
+        except Exception:
+            logger.exception("Failed to set up MCP")
+            yield {"type": "error", "message": "MCP setup failed. Check server logs for details."}
             yield {"type": "done"}
             
     else:
@@ -160,9 +164,10 @@ async def agent_invocation(payload):
                 if isinstance(txt, str) and txt:
                     yield {"type": "token", "text": txt}
                     
-        except Exception as e:
-            # optional: surface errors to UI
-            yield {"type": "error", "message": str(e)}
+        except Exception:
+            # Surface a generic error to the UI; details stay in the logs.
+            logger.exception("Agent streaming failed")
+            yield {"type": "error", "message": "The agent could not complete the request."}
 
         # done marker for UI to stop spinners, etc.
         yield {"type": "done"}
