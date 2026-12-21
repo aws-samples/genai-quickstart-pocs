@@ -9,7 +9,7 @@ import json
 from decimal import Decimal
 from typing import List, Dict, Any, Optional
 
-from src.utils.partiql_validation import validate_readonly_partiql
+from src.utils.partiql_validation import UnsafePartiQLError, validate_readonly_partiql
 
 # Load environment variables
 load_dotenv()
@@ -106,6 +106,14 @@ def execute_partiql_query(query_dict):
         
         return items
         
+    except UnsafePartiQLError as e:
+        # Same shape as the 'not_supported' error above, so the caller can show it.
+        print(f"Refused PartiQL statement: {str(e)}")
+        return {
+            'error': True,
+            'error_message': "Only a single read-only SELECT statement can be run. The generated statement was not executed.",
+            'results': []
+        }
     except Exception as e:
         print(f"Error executing PartiQL query: {str(e)}")
         return []

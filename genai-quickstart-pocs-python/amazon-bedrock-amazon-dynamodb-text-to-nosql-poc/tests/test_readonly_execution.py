@@ -30,7 +30,6 @@ MALICIOUS = [
     "CREATE TABLE x (a int)",
     "UNLOAD SELECT * FROM sales_transactions",
     "COPY sales_transactions FROM 's3://bucket/prefix'",
-    "",
     "   ",
 ]
 
@@ -54,7 +53,10 @@ def client():
 @pytest.mark.parametrize("statement", MALICIOUS)
 def test_malicious_partiql_is_not_executed(client, statement):
     query = {"operation": "partiql", "partiql_statement": statement}
-    assert dynamodb_connector.execute_query(query) == []
+    result = dynamodb_connector.execute_query(query)
+    assert result["error"] is True
+    assert result["results"] == []
+    assert "read-only" in result["error_message"]
     client.execute_statement.assert_not_called()
 
 
@@ -64,3 +66,20 @@ def test_select_is_executed_once(client, statement):
     assert dynamodb_connector.execute_query(query)
     assert client.execute_statement.call_count == 1
     assert client.execute_statement.call_args.kwargs["Statement"] == statement
+
+
+def test_refused_statement_is_shown_to_the_user(client):
+    from src.graph.simple_workflow import SimpleAnalysisWorkflow  # noqa: E402
+
+    query = {"operation": "partiql", "partiql_statement": "DELETE FROM sales_transactions"}
+    with mock.patch("src.graph.simple_workflow.route_query_smart", return_value=query):
+        result = SimpleAnalysisWorkflow(None, None).execute("remove everything", dynamodb_connector.execute_query)
+    assert "read-only" in result["error"]
+    assert "query_results" not in result
+    client.execute_statement.assert_not_called()
+
+
+def test_missing_statement_is_not_executed(client):
+    query = {"operation": "partiql", "partiql_statement": ""}
+    assert dynamodb_connector.execute_query(query) == []
+    client.execute_statement.assert_not_called()

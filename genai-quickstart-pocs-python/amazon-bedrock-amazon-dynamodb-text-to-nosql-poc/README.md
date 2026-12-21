@@ -214,7 +214,7 @@ This POC demonstrates how to build intelligent, AI-powered interfaces for NoSQL 
 
 ## Read-only access for generated PartiQL
 
-The PartiQL statement built from the user's question is checked before it is sent to DynamoDB (`src/utils/partiql_validation.py`). Only a single `SELECT` is executed. `INSERT`, `UPDATE`, `DELETE`, other statements, a second statement after `;`, comments and unterminated quotes are rejected and nothing is sent to DynamoDB; the query then returns no results.
+The PartiQL statement built from the user's question is checked before it is sent to DynamoDB (`src/utils/partiql_validation.py`). Only a single `SELECT` is executed. `INSERT`, `UPDATE`, `DELETE`, other statements, a second statement after `;`, comments and unterminated quotes are rejected and nothing is sent to DynamoDB; the app then shows an error saying that only a single read-only `SELECT` can be run. The IAM identity is the primary control; this check is a second layer.
 
 This check is a second layer. Also run the application with an IAM identity that can only read, so a missed case still cannot change data. For the app's query path, allow `dynamodb:PartiQLSelect` and do not allow `dynamodb:PartiQLInsert`, `dynamodb:PartiQLUpdate` or `dynamodb:PartiQLDelete`:
 
@@ -233,4 +233,4 @@ This check is a second layer. Also run the application with an IAM identity that
 
 Narrow `Resource` to the sample tables (and their indexes, `table/<name>/index/*`) in your account. Also allow `bedrock:InvokeModel` for the models the app uses. Use an identity that can create tables and write items only for the sample data load (`setup.py`) and for cleanup.
 
-**Impact on deployers:** a generated statement that is not a single `SELECT` now returns no results instead of running. Use a read-only identity for the running app if you want IAM to enforce the same rule. No new dependency.
+**Impact on deployers:** a generated statement that is not a single `SELECT` is now refused with an error message instead of running. Use a read-only identity for the running app if you want IAM to enforce the same rule. No new dependency.
