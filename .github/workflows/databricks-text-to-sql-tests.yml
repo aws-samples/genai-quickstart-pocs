@@ -1,0 +1,50 @@
+# Offline pytest run for the Databricks text-to-SQL sample: checks that generated
+# SQL is validated as a single read-only query before it is sent.
+# No AWS credentials and no network calls (HTTP requests are mocked in the tests).
+name: Databricks text-to-SQL tests
+
+on:
+  pull_request:
+    paths:
+      - "genai-quickstart-pocs-python/amazon-bedrock-amazon-databricks-text-to-sql-poc-main/**"
+      - ".github/workflows/databricks-text-to-sql-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "genai-quickstart-pocs-python/amazon-bedrock-amazon-databricks-text-to-sql-poc-main/**"
+      - ".github/workflows/databricks-text-to-sql-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  databricks-text-to-sql:
+    name: databricks text-to-sql tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the sample
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: true
+          sparse-checkout: |
+            genai-quickstart-pocs-python/amazon-bedrock-amazon-databricks-text-to-sql-poc-main
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        # HTTP calls are mocked in the tests, so the Databricks and AWS SDKs are not needed.
+        run: python -m pip install --disable-pip-version-check sqlglot==30.41.0 requests==2.34.2 python-dotenv==1.2.4 pytest==9.2.0
+
+      - name: Run tests
+        working-directory: genai-quickstart-pocs-python/amazon-bedrock-amazon-databricks-text-to-sql-poc-main
+        run: python -m pytest tests -q

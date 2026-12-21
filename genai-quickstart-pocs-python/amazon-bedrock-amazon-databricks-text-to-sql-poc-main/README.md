@@ -275,3 +275,20 @@ python3 cleanup.py
 
 ## How-To Guide
 For detailed usage instructions and advanced configuration, visit the application's help section within the Streamlit interface.
+
+
+## Read-only access for generated SQL
+
+The SQL written by the model is checked before it is sent to Databricks (`src/utils/sql_validation.py`, parsed with `sqlglot`). The app runs generated SQL through `execute_readonly_query`, which accepts exactly one `SELECT` or `WITH ... SELECT` statement. Multiple statements, DDL and DML (`DROP`, `UPDATE`, `DELETE`, `INSERT`, `CREATE`, `TRUNCATE`), `COPY INTO`, `INSERT OVERWRITE DIRECTORY`, comments that hide a second statement, and SQL that cannot be parsed are rejected and no request is made. `execute_query`, which the sample data load and cleanup use, is unchanged and does not apply this check.
+
+This check is a second layer. Also run the application with a Databricks identity that can only read, so a missed case still cannot change data. With Unity Catalog, create a service principal (or a dedicated user), give it a personal access token for `DATABRICKS_TOKEN`, allow it to use the SQL warehouse (`CAN USE`), and grant read access to the sample data only. Replace the catalog and schema names with yours:
+
+```sql
+GRANT USE CATALOG ON CATALOG <catalog> TO `<read-only principal>`;
+GRANT USE SCHEMA ON SCHEMA <catalog>.<schema> TO `<read-only principal>`;
+GRANT SELECT ON SCHEMA <catalog>.<schema> TO `<read-only principal>`;
+```
+
+Do not grant `MODIFY`, `CREATE TABLE`, `CREATE SCHEMA` or `ALL PRIVILEGES`. Use the administrator token only for the one-time sample data load and for cleanup.
+
+**Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. If you switch to a read-only identity, the sample data load must still be run with an identity that can create schemas and tables.
