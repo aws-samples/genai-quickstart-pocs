@@ -7,6 +7,7 @@ from unittest import mock
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -61,13 +62,17 @@ def clean_env(monkeypatch):
     for k in ("REDSHIFT_PASSWORD", "REDSHIFT_SECRET_ARN", "REDSHIFT_CLUSTER_ID"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("REDSHIFT_HOST", "example.invalid")
+    conn._cache.update(password=None, expires=0.0)
     return monkeypatch
 
 
 def test_connector_fails_without_configuration(clean_env):
-    with mock.patch("boto3.client", side_effect=Exception("no aws")):
-        with pytest.raises(RuntimeError, match="not configured"):
-            conn.get_redshift_connection()
+    r = _client("redshift")
+    with Stubber(r) as stub:
+        stub.add_client_error("describe_clusters", "ClusterNotFound", http_status_code=404)
+        with mock.patch("boto3.client", return_value=r):
+            with pytest.raises(RuntimeError, match="not configured"):
+                conn.get_redshift_connection()
 
 
 def test_connector_reads_secret_at_runtime(clean_env):
@@ -88,3 +93,50 @@ def test_old_literal_absent_from_repo():
             and p.suffix in {".py", ".md", ".txt", ".example", ".yaml", ".yml", ".json", ".toml", ""}
             and needle in p.read_text(errors="ignore")]
     assert hits == []
+
+
+def _redshift_error(code):
+    r = _client("redshift")
+    st = Stubber(r)
+    st.add_client_error("describe_clusters", code, http_status_code=400)
+    return r, st
+
+
+def test_access_denied_is_not_reported_as_not_configured(clean_env):
+    r, st = _redshift_error("AccessDenied")
+    with st, mock.patch("boto3.client", return_value=r):
+        with pytest.raises(ClientError) as exc:
+            conn._get_password()
+    assert exc.value.response["Error"]["Code"] == "AccessDenied"
+
+
+def test_missing_cluster_is_reported_as_not_configured(clean_env):
+    r, st = _redshift_error("ClusterNotFound")
+    with st, mock.patch("boto3.client", return_value=r):
+        with pytest.raises(RuntimeError, match="not configured"):
+            conn._get_password()
+
+
+def test_secret_lookup_is_cached(clean_env):
+    arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:s"
+    clean_env.setenv("REDSHIFT_SECRET_ARN", arn)
+    sm = _client("secretsmanager")
+    with Stubber(sm) as stub:
+        stub.add_response("get_secret_value", {"SecretString": json.dumps({"password": "pw1"})},
+                          {"SecretId": arn})
+        with mock.patch("boto3.client", return_value=sm):
+            assert conn._get_password() == "pw1"
+            assert conn._get_password() == "pw1"  # no second response is queued
+        stub.assert_no_pending_responses()
+
+
+def test_cleanup_deletes_ssl_parameter_group():
+    import cleanup
+    r = _client("redshift")
+    with Stubber(r) as stub:
+        stub.add_response("describe_clusters", {"Clusters": []})
+        stub.add_response("delete_cluster_parameter_group", {},
+                          {"ParameterGroupName": "sales-analyst-require-ssl"})
+        with mock.patch("boto3.client", return_value=r):
+            cleanup.cleanup_redshift()
+        stub.assert_no_pending_responses()

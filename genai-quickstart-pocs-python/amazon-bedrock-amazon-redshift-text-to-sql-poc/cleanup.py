@@ -38,7 +38,14 @@ def cleanup_redshift():
                 deleted_count += 1
     except Exception as e:
         print(f"⚠️ Redshift cleanup: {e}")
-    
+
+    try:
+        redshift.delete_cluster_parameter_group(ParameterGroupName='sales-analyst-require-ssl')
+        print("✅ Deleted Redshift parameter group: sales-analyst-require-ssl")
+    except Exception as e:
+        # Not found, or still attached to a cluster that is still being deleted.
+        print(f"⚠️ Parameter group cleanup: {e}")
+
     return deleted_count
 
 def cleanup_ec2():
