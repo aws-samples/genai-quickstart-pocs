@@ -24,7 +24,8 @@ def _tag(loader, suffix, node):
 _Loader.add_multi_constructor("!", _tag)
 
 with open(os.path.join(HERE, "ec2-streamlit-termplate.yaml")) as f:
-    TEMPLATE = yaml.load(f, Loader=_Loader)
+    # _Loader subclasses SafeLoader (no arbitrary object construction).
+    TEMPLATE = _Loader(f).get_single_data()
 
 RES = TEMPLATE["Resources"]
 
