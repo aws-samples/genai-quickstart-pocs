@@ -5,6 +5,8 @@ import os
 import snowflake.connector
 from dotenv import load_dotenv
 
+from src.utils.sql_validation import validate_readonly_sql
+
 # Load environment variables (override existing ones)
 load_dotenv(override=True)
 
@@ -20,10 +22,14 @@ def get_snowflake_connection():
     password = os.getenv('SNOWFLAKE_PASSWORD', '<insert password here>')
     account = os.getenv('SNOWFLAKE_ACCOUNT', '<insert account identifier here>')
     warehouse = os.getenv('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH')
-    role = os.getenv('SNOWFLAKE_ROLE', 'ACCOUNTADMIN')
-    
+    # No default role: the application must not silently run as an administrative role.
+    role = os.getenv('SNOWFLAKE_ROLE')
+    if not role:
+        raise ValueError(
+            "SNOWFLAKE_ROLE is not set. Set it to a role that can only read the sample data "
+            "(see 'Read-only access for generated SQL' in the README)."
+        )
 
-    
     # Connect to Snowflake
     conn = snowflake.connector.connect(
         user=user,
@@ -45,27 +51,18 @@ def execute_query(query):
     Returns:
         List of dictionaries with query results
     """
+    # Only a single read-only query is run; anything else raises UnsafeSQLError.
+    safe_query = validate_readonly_sql(query)
+
     conn = get_snowflake_connection()
     try:
         cursor = conn.cursor()
-        
-        # Split the query into multiple statements if needed
-        statements = query.split(';')
-        statements = [stmt.strip() for stmt in statements if stmt.strip()]
-        
-        # Execute all statements except the last one without fetching results
-        for stmt in statements[:-1]:
-            cursor.execute(stmt)
-        
-        # Execute the last statement and fetch results
-        if statements:
-            cursor.execute(statements[-1])
-            results = cursor.fetchall()
-            
-            # Convert to list of dictionaries
-            columns = [desc[0] for desc in cursor.description] if cursor.description else []
-            return [dict(zip(columns, row)) for row in results]
-        return []
+        cursor.execute(safe_query)
+        results = cursor.fetchall()
+
+        # Convert to list of dictionaries
+        columns = [desc[0] for desc in cursor.description] if cursor.description else []
+        return [dict(zip(columns, row)) for row in results]
     finally:
         conn.close()
 
