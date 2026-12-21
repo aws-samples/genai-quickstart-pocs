@@ -111,10 +111,11 @@ When a user interacts with the POC, the flow is as follows:
     REDSHIFT_HOST=localhost
     REDSHIFT_PORT=5439
     REDSHIFT_DATABASE=sales_analyst
-    REDSHIFT_USER=admin
-    # The cluster master password is generated and stored in AWS Secrets Manager;
-    # the app reads it at runtime. Set REDSHIFT_SECRET_ARN (or REDSHIFT_PASSWORD
-    # for a cluster you manage yourself) only to override.
+    # Required, no default. Use the read-only user from "Read-only access for generated SQL".
+    # For the one-time sample data load, temporarily set REDSHIFT_USER to the cluster
+    # master user (admin); its generated password is read from AWS Secrets Manager.
+    REDSHIFT_USER=sales_analyst_ro
+    REDSHIFT_PASSWORD=<password of the read-only user>
     ```
 
     **Upgrading from an earlier version:** earlier versions created the cluster with a fixed, publicly documented master password and without encryption. Existing clusters are not changed by this update. If you created a cluster earlier, delete it and let the app create a new one, or rotate the master password now (`aws redshift modify-cluster --cluster-identifier sales-analyst-cluster --manage-master-password`) and remove `REDSHIFT_PASSWORD` from your `.env`. New clusters are created encrypted, with SSL required, and the app needs `secretsmanager:GetSecretValue` and `redshift:DescribeClusters` permissions at run time. The identity that creates the cluster also needs `redshift:CreateClusterParameterGroup` and `redshift:ModifyClusterParameterGroup`, plus the Secrets Manager permissions Amazon Redshift requires to manage the admin password: `secretsmanager:CreateSecret`, `secretsmanager:RotateSecret`, `secretsmanager:DescribeSecret`, `secretsmanager:UpdateSecret`, `secretsmanager:DeleteSecret`, `secretsmanager:GetRandomPassword` and `secretsmanager:TagResource` (see [Managing Amazon Redshift admin passwords using AWS Secrets Manager](https://docs.aws.amazon.com/redshift/latest/mgmt/redshift-secrets-manager-integration.html)). The app caches the password for five minutes.
@@ -233,8 +234,17 @@ CREATE USER sales_analyst_ro PASSWORD '<generate a strong password>';
 GRANT USAGE ON SCHEMA northwind TO sales_analyst_ro;
 GRANT SELECT ON ALL TABLES IN SCHEMA northwind TO sales_analyst_ro;
 ALTER DEFAULT PRIVILEGES IN SCHEMA northwind GRANT SELECT ON TABLES TO sales_analyst_ro;
+
+-- New users inherit PUBLIC privileges, which include creating objects in the public schema
+-- and creating temporary tables. Remove them (replace sales_analyst with your database name).
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE TEMP ON DATABASE sales_analyst FROM PUBLIC;
 ```
 
-Then set `REDSHIFT_USER` and `REDSHIFT_PASSWORD` in `.env` to that user. Use the administrator user only for the one-time data load (`bootstrap_northwind`) and the cleanup step.
+With these statements `sales_analyst_ro` can read the tables in the `northwind` schema (existing and future ones). It cannot insert, update, delete or truncate them, and cannot create schemas, tables or temporary tables. It can still read other objects that are granted to `PUBLIC`.
+
+The application requires `REDSHIFT_USER` to be set and has no default user. Set it in `.env` to `sales_analyst_ro` and set `REDSHIFT_PASSWORD` to that user's password. The password the cluster generates in AWS Secrets Manager belongs to the master user `admin`, so it only works when `REDSHIFT_USER=admin`. Use `admin` only for the one-time data load (`bootstrap_northwind`) and the cleanup step, then switch back.
+
+A read-only `SELECT` can still call functions, so the database role is the primary control and the statement check is a second layer.
 
 **Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. If you point the app at a read-only user, the sample data load must still be run with a user that can create tables.

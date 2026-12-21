@@ -62,6 +62,7 @@ def clean_env(monkeypatch):
     for k in ("REDSHIFT_PASSWORD", "REDSHIFT_SECRET_ARN", "REDSHIFT_CLUSTER_ID"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("REDSHIFT_HOST", "example.invalid")
+    monkeypatch.setenv("REDSHIFT_USER", "sales_analyst_ro")
     conn._cache.update(password=None, expires=0.0)
     return monkeypatch
 

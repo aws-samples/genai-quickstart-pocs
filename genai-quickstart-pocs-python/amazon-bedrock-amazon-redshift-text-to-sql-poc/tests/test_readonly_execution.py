@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 sys.modules.setdefault("psycopg2", types.ModuleType("psycopg2"))
 
 from src.utils import redshift_connector  # noqa: E402
+from src.utils.sql_validation import UnsafeSQLError  # noqa: E402
 
 MALICIOUS = [
     "DROP TABLE northwind.orders",
@@ -61,7 +62,7 @@ def cursor():
 
 @pytest.mark.parametrize("query", MALICIOUS)
 def test_malicious_sql_is_not_executed(cursor, query):
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeSQLError):
         redshift_connector.execute_query(query)
     cursor.execute.assert_not_called()
 
@@ -70,3 +71,14 @@ def test_malicious_sql_is_not_executed(cursor, query):
 def test_read_only_sql_runs_once(cursor, query):
     assert redshift_connector.execute_query(query) == [{"n": 1}]
     assert cursor.execute.call_count == 1
+
+
+def test_connection_requires_explicit_user(monkeypatch):
+    monkeypatch.setenv("REDSHIFT_HOST", "example.invalid")
+    monkeypatch.setenv("REDSHIFT_PASSWORD", "x")
+    monkeypatch.delenv("REDSHIFT_USER", raising=False)
+    connect = mock.MagicMock()
+    monkeypatch.setattr(redshift_connector.psycopg2, "connect", connect, raising=False)
+    with pytest.raises(RuntimeError, match="REDSHIFT_USER must be set"):
+        redshift_connector.get_redshift_connection()
+    connect.assert_not_called()

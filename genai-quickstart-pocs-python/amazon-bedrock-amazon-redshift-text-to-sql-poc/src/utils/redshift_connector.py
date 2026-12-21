@@ -68,7 +68,14 @@ def get_redshift_connection():
         
     port = os.getenv('REDSHIFT_PORT', '5439')
     database = os.getenv('REDSHIFT_DATABASE', 'sales_analyst')
-    user = os.getenv('REDSHIFT_USER', 'admin')
+    # No default user: the application must be told which database user to use
+    # (the read-only user described in the README), never an implied administrator.
+    user = os.getenv('REDSHIFT_USER')
+    if not user:
+        raise RuntimeError(
+            "REDSHIFT_USER must be set. Use the read-only database user "
+            "described in the README."
+        )
     password = _get_password()
     
     # For localhost connections (SSM tunnel), force IPv4
