@@ -8,3 +8,4 @@ faiss-cpu>=1.7.4
 python-dotenv>=1.0.0
 langfuse>=3.0.1
 requests>=2.34.2
+sqlglot==30.41.0  # parses generated SQL in src/utils/sql_validation.py

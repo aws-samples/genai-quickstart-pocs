@@ -6,6 +6,8 @@ import requests
 import time
 from dotenv import load_dotenv
 
+from src.utils.sql_validation import validate_readonly_sql
+
 load_dotenv()
 
 class DatabricksRestConnector:
@@ -117,6 +119,13 @@ class DatabricksRestConnector:
         print("Warehouse setup timed out")
         return False
     
+    def execute_readonly_query(self, query):
+        """
+        Execute model-generated SQL. Only a single read-only query is run;
+        anything else raises UnsafeSQLError before a request is sent.
+        """
+        return self.execute_query(validate_readonly_sql(query))
+
     def execute_query(self, query):
         """Execute SQL query using REST API"""
         try:

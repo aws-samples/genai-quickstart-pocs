@@ -351,7 +351,7 @@ def main():
         try:
             # Execute workflow
             with st.spinner("Processing your question..."):
-                result = components['workflow'].execute(question, db_connector.execute_query)
+                result = components['workflow'].execute(question, db_connector.execute_readonly_query)
             
             # Display workflow steps
             with st.expander("Workflow Steps", expanded=False):
