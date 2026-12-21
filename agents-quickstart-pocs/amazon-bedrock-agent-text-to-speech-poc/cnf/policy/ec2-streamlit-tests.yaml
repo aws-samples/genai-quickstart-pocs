@@ -137,3 +137,96 @@
   expectations:
     rules:
       role_inline_policy_not_wildcard_action: FAIL
+
+- name: port ranges that cover 22 and all-traffic ingress fail
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 0
+              ToPort: 65535
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: tcp
+              FromPort: 21
+              ToPort: 23
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: '-1'
+              CidrIp: 203.0.113.10/32
+  expectations:
+    rules:
+      sg_no_ssh_ingress: FAIL
+
+- name: ranges that do not cover 22 pass
+  input:
+    Resources:
+      Sg:
+        Type: AWS::EC2::SecurityGroup
+        Properties:
+          SecurityGroupIngress:
+            - IpProtocol: tcp
+              FromPort: 23
+              ToPort: 9000
+              CidrIp: 203.0.113.10/32
+            - IpProtocol: tcp
+              FromPort: 8501
+              ToPort: 8501
+              CidrIp: 203.0.113.10/32
+  expectations:
+    rules:
+      sg_no_ssh_ingress: PASS
+
+- name: administrator and power user managed policies fail
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          ManagedPolicyArns:
+            - arn:aws:iam::aws:policy/AdministratorAccess
+            - arn:aws:iam::aws:policy/PowerUserAccess
+  expectations:
+    rules:
+      role_no_full_access_managed_policies: FAIL
+
+- name: S3 object actions fail on account-wide Fn::Sub and list resources
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action:
+                      - s3:PutObject
+                      - s3:GetObject
+                    Resource:
+                      Fn::Sub: 'arn:${AWS::Partition}:s3:::*'
+  expectations:
+    rules:
+      role_s3_object_actions_not_account_wide: FAIL
+
+- name: S3 object actions pass on a scoped Fn::Sub resource
+  input:
+    Resources:
+      Role:
+        Type: AWS::IAM::Role
+        Properties:
+          Policies:
+            - PolicyName: p
+              PolicyDocument:
+                Statement:
+                  - Effect: Allow
+                    Action:
+                      - s3:PutObject
+                      - s3:GetObject
+                    Resource:
+                      Fn::Sub: 'arn:${AWS::Partition}:s3:::${S3BucketName}/output/*'
+  expectations:
+    rules:
+      role_s3_object_actions_not_account_wide: PASS

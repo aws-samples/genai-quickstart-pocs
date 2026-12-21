@@ -11,9 +11,11 @@ Parameters:
       - t3.medium
       - t3.large
   MapPublicIpOnLaunch:
-    Description: Disabled by default. Enable for public IP assignment for EC2 instance connect
+    Description: >-
+      Disabled by default. The instance gets its public address from the Elastic IP
+      in this template, so the subnet does not need to assign one at launch.
     Type: String
-    Default: true
+    Default: false
     AllowedValues:
       - false
       - true
@@ -28,10 +30,11 @@ Parameters:
   AllowedIngressCidr:
     Description: >-
       IPv4 CIDR range allowed to reach the Streamlit app on port 8501 (for example
-      your own address as a /32). Required. Open-to-the-world ranges are rejected.
+      your own address as a /32). Required. Prefixes shorter than /16 are rejected, so
+      open-to-the-world ranges such as 0.0.0.0/0 or 128.0.0.0/1 cannot be used.
     Type: String
-    AllowedPattern: '^(?!0\.0\.0\.0/)(\d{1,3}\.){3}\d{1,3}/([1-9]|[12]\d|3[0-2])$'
-    ConstraintDescription: Must be an IPv4 CIDR such as 203.0.113.10/32. 0.0.0.0/0 is not allowed.
+    AllowedPattern: '^(?!0\.0\.0\.0/)((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)/(1[6-9]|2\d|3[0-2])$'
+    ConstraintDescription: Must be an IPv4 CIDR with a prefix of /16 to /32, such as 203.0.113.10/32. Wider ranges are not allowed.
   S3BucketName:
     Description: >-
       Name of the existing S3 bucket the app uses for synthesized audio

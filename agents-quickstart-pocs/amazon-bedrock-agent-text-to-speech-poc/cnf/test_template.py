@@ -1,6 +1,7 @@
 """Offline tests for ec2-streamlit-termplate.yaml. Run: python -m unittest -v test_template
 Needs PyYAML only. No AWS calls."""
 import os
+import re
 import unittest
 
 import yaml
@@ -48,8 +49,8 @@ class TemplateTests(unittest.TestCase):
         for r in rules:
             self.assertNotIn(r.get("CidrIp"), ("0.0.0.0/0",))
             self.assertNotIn(r.get("CidrIpv6"), ("::/0",))
-            self.assertNotEqual(r.get("FromPort"), 22)
-            self.assertNotEqual(r.get("ToPort"), 22)
+            self.assertNotEqual(r.get("IpProtocol"), "-1")
+            self.assertFalse(r.get("FromPort", 0) <= 22 <= r.get("ToPort", 65535), r)
 
     def test_app_port_uses_parameter(self):
         app = [r for r in self.ingress_rules() if r["FromPort"] == 8501]
@@ -58,11 +59,38 @@ class TemplateTests(unittest.TestCase):
         p = TEMPLATE["Parameters"]["AllowedIngressCidr"]
         self.assertNotIn("Default", p)
 
-    def test_no_managed_full_access(self):
+    def test_allowed_ingress_cidr_pattern(self):
+        pattern = TEMPLATE["Parameters"]["AllowedIngressCidr"]["AllowedPattern"]
+        for ok in ("203.0.113.10/32", "10.0.0.0/16", "192.168.1.0/24", "255.255.255.255/32"):
+            self.assertIsNotNone(re.fullmatch(pattern, ok), ok)
+        for bad in (
+            "0.0.0.0/0", "0.0.0.1/1", "128.0.0.0/1", "10.0.0.0/8", "10.0.0.0/15",
+            "0.0.0.0/16", "999.999.999.999/32", "300.1.1.1/24", "256.0.0.1/32",
+            "203.0.113.10", "203.0.113.10/33", "203.0.113.10/032", "1.2.3/24",
+            "203.0.113.10/32\n", "::/0",
+        ):
+            self.assertIsNone(re.fullmatch(pattern, bad), bad)
+
+    def test_managed_policies_allowlist(self):
+        allowed = {"arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"}
         for role in of_type("AWS::IAM::Role"):
             for arn in role["Properties"].get("ManagedPolicyArns", []):
-                self.assertFalse(arn.endswith("FullAccess"), arn)
-                self.assertNotIn("S3FullAccess", arn)
+                self.assertIn(arn, allowed)
+
+    def test_egress_is_web_only(self):
+        rules = []
+        for sg in of_type("AWS::EC2::SecurityGroup"):
+            rules += sg["Properties"].get("SecurityGroupEgress", [])
+        rules += [r["Properties"] for r in of_type("AWS::EC2::SecurityGroupEgress")]
+        self.assertTrue(rules)
+        for r in rules:
+            self.assertEqual(r["IpProtocol"], "tcp")
+            self.assertEqual(r["FromPort"], r["ToPort"])
+            self.assertIn(r["FromPort"], (80, 443))
+            self.assertNotIn("CidrIpv6", r)
+
+    def test_public_ip_not_assigned_by_default(self):
+        self.assertIn(TEMPLATE["Parameters"]["MapPublicIpOnLaunch"]["Default"], (False, "false"))
 
     def test_s3_scoped_to_one_bucket(self):
         role = RES["EC2Role"]["Properties"]
