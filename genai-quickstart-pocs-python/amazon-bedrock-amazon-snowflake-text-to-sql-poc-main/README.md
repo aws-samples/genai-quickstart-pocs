@@ -223,3 +223,24 @@ To enable, update your credentials in the connector file or set environment vari
 
 ## How-To Guide
 For detailed usage instructions and advanced configuration, visit the application's help section within the Streamlit interface.
+
+
+## Read-only access for generated SQL
+
+The SQL written by the model is checked before it runs (`src/utils/sql_validation.py`, parsed with `sqlglot`). Only one `SELECT` or `WITH ... SELECT` statement is executed. Multiple statements, DDL and DML (`DROP`, `UPDATE`, `DELETE`, `INSERT`, `CREATE`, `TRUNCATE`), `SELECT ... INTO`, `COPY INTO` (including unloads to a stage), comments that hide a second statement, and SQL that cannot be parsed are rejected and nothing is sent to Snowflake.
+
+This check is a second layer. Also run the application with a Snowflake role that can only read, so a missed case still cannot change data or export it. Run as a user that can manage roles (for example `SECURITYADMIN`):
+
+```sql
+CREATE ROLE IF NOT EXISTS SALES_ANALYST_RO;
+GRANT USAGE ON WAREHOUSE COMPUTE_WH TO ROLE SALES_ANALYST_RO;
+GRANT USAGE ON DATABASE SALES_ANALYST TO ROLE SALES_ANALYST_RO;
+GRANT USAGE ON SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
+GRANT SELECT ON ALL TABLES IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
+GRANT ROLE SALES_ANALYST_RO TO USER <your user>;
+```
+
+Replace the warehouse, database and schema names with the ones your deployment uses (the database name is set in `src/utils/northwind_bootstrapper.py`). Then set `SNOWFLAKE_ROLE=SALES_ANALYST_RO` in `.env`. The default role in the code is `ACCOUNTADMIN`; do not use it for the running application. Use an administrative role only for the one-time sample data load and for cleanup.
+
+**Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. If you switch to a read-only role, the sample data load must still be run with a role that can create databases and tables.
