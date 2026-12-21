@@ -47,6 +47,8 @@ async def agent_invocation(payload):
     # The owner id is set by the stream Lambda from the verified caller identity; the S3 prefix
     # is built from it, never from the client-chosen session id. Fail closed if it is absent
     # whenever sessions are stored in S3 (without a session bucket nothing is stored).
+    # The runtime trusts this value, so only the stream Lambda should hold
+    # bedrock-agentcore:InvokeAgentRuntime on this runtime; anyone else with that permission can set it.
     owner_id = payload.get("owner_id", "")
     model_abbrev = abbreviate_model(model_selected)
     if (not isinstance(session_id, str) or not SESSION_ID_PATTERN.fullmatch(session_id)
