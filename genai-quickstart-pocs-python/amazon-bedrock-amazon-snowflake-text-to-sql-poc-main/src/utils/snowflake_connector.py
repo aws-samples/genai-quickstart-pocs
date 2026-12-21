@@ -22,10 +22,14 @@ def get_snowflake_connection():
     password = os.getenv('SNOWFLAKE_PASSWORD', '<insert password here>')
     account = os.getenv('SNOWFLAKE_ACCOUNT', '<insert account identifier here>')
     warehouse = os.getenv('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH')
-    role = os.getenv('SNOWFLAKE_ROLE', 'ACCOUNTADMIN')
-    
+    # No default role: the application must not silently run as an administrative role.
+    role = os.getenv('SNOWFLAKE_ROLE')
+    if not role:
+        raise ValueError(
+            "SNOWFLAKE_ROLE is not set. Set it to a role that can only read the sample data "
+            "(see 'Read-only access for generated SQL' in the README)."
+        )
 
-    
     # Connect to Snowflake
     conn = snowflake.connector.connect(
         user=user,

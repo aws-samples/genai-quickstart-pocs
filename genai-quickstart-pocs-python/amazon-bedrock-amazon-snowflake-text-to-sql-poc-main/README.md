@@ -103,7 +103,7 @@ When a user interacts with the POC, the flow is as follows:
     SNOWFLAKE_PASSWORD=your_password
     SNOWFLAKE_ACCOUNT=your_account_identifier
     SNOWFLAKE_WAREHOUSE=your_warehouse
-    SNOWFLAKE_ROLE=your_role
+    SNOWFLAKE_ROLE=SALES_ANALYST_RO   # required; a read-only role, see "Read-only access for generated SQL"
     ```
 
 7. Start the application from your terminal:
@@ -238,9 +238,13 @@ GRANT USAGE ON DATABASE SALES_ANALYST TO ROLE SALES_ANALYST_RO;
 GRANT USAGE ON SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
 GRANT SELECT ON ALL TABLES IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
 GRANT SELECT ON FUTURE TABLES IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
+GRANT SELECT ON ALL VIEWS IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
+GRANT SELECT ON FUTURE VIEWS IN SCHEMA SALES_ANALYST.NORTHWIND TO ROLE SALES_ANALYST_RO;
 GRANT ROLE SALES_ANALYST_RO TO USER <your user>;
 ```
 
-Replace the warehouse, database and schema names with the ones your deployment uses (the database name is set in `src/utils/northwind_bootstrapper.py`). Then set `SNOWFLAKE_ROLE=SALES_ANALYST_RO` in `.env`. The default role in the code is `ACCOUNTADMIN`; do not use it for the running application. Use an administrative role only for the one-time sample data load and for cleanup.
+Replace the warehouse, database and schema names with the ones your deployment uses (the database name is set in `src/utils/northwind_bootstrapper.py`). Then set `SNOWFLAKE_ROLE=SALES_ANALYST_RO` in `.env`. `SNOWFLAKE_ROLE` has no default: the application stops with an error if it is not set, so it never starts as `ACCOUNTADMIN` by accident. Do not use an administrative role for the running application; use one only for the one-time sample data load and for cleanup.
+
+A read-only `SELECT` can still call Snowflake functions and read stages the role can access, so the Snowflake role is the primary control and the SQL check is a second layer.
 
 **Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. If you switch to a read-only role, the sample data load must still be run with a role that can create databases and tables.
