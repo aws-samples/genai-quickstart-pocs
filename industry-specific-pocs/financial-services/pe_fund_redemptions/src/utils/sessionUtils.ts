@@ -2,8 +2,8 @@
 export const generateSessionId = (userName: string): string => {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   
-  // Strip spaces from userName and use as prefix, truncate if too long
-  const cleanUserName = userName.replace(/\s+/g, '');
+  // Keep only letters, digits and underscore from userName (server accepts [A-Za-z0-9_-]) and use as prefix, truncate if too long
+  const cleanUserName = userName.replace(/[^A-Za-z0-9_]/g, '');
   const prefix = cleanUserName.substring(0, Math.min(cleanUserName.length, 15)); // Leave room for hyphen and random part
   
   // Calculate remaining length after prefix and hyphen

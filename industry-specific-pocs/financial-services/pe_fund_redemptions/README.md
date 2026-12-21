@@ -352,7 +352,7 @@ The system operates on a comprehensive relational database with four core tables
 - **Strands-Agents**: Open source framework for building AI Agents
 - **Bedrock AgentCore**: AI agent runtime and orchestration
 - **Lambda**: Serverless compute for tools and APIs
-- **S3**: Document storage, CSV data storage, and session management
+- **S3**: Document storage, CSV data storage, and session management. Stored sessions are keyed by the signed-in user (derived from the verified Cognito identity on the Function URL request), not by the session id the browser sends. Existing stored sessions under the old username prefix are not carried over.
 - **Cognito**: User authentication and authorization
 - **CloudWatch**: Logging and monitoring
 - **SNS**: User notification system
