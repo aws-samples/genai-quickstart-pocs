@@ -9,3 +9,4 @@ pyyaml>=6.0.4  # used by src/prompts/prompt_template.py
 tomli-w>=1.2.0  # writes .streamlit/secrets.toml in src/utils/setup_utils.py
 
 requests>=2.34.2
+sqlglot==30.41.0  # parses generated SQL in src/utils/sql_validation.py

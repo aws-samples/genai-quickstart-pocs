@@ -220,3 +220,21 @@ This will automatically remove all created AWS resources including the Redshift 
 
 ## How-To Guide
 For detailed usage instructions and advanced configuration, visit [HOWTO.md](HOWTO.md)
+
+
+## Read-only access for generated SQL
+
+The SQL written by the model is checked before it runs (`src/utils/sql_validation.py`, parsed with `sqlglot`). Only one `SELECT` or `WITH ... SELECT` statement is executed. Multiple statements, DDL and DML (`DROP`, `UPDATE`, `DELETE`, `INSERT`, `CREATE`, `TRUNCATE`), `SELECT ... INTO`, `UNLOAD`, `COPY`, comments that hide a second statement, and SQL that cannot be parsed are rejected and nothing is sent to Redshift.
+
+This check is a second layer. Also give the application a database user that can only read the analytics schema, so a missed case still cannot change data. Run as an administrator of the cluster:
+
+```sql
+CREATE USER sales_analyst_ro PASSWORD '<generate a strong password>';
+GRANT USAGE ON SCHEMA northwind TO sales_analyst_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA northwind TO sales_analyst_ro;
+ALTER DEFAULT PRIVILEGES IN SCHEMA northwind GRANT SELECT ON TABLES TO sales_analyst_ro;
+```
+
+Then set `REDSHIFT_USER` and `REDSHIFT_PASSWORD` in `.env` to that user. Use the administrator user only for the one-time data load (`bootstrap_northwind`) and the cleanup step.
+
+**Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. If you point the app at a read-only user, the sample data load must still be run with a user that can create tables.
