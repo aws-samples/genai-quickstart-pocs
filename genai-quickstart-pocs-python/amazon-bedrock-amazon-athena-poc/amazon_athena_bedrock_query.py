@@ -4,6 +4,8 @@ import boto3
 import json
 import time
 
+from sql_validation import validate_readonly_sql
+
 
 # Loading environment variables
 load_dotenv()
@@ -226,19 +228,24 @@ def execute_athena_query(query):
     This function is used to run the Amazon Athena query 
     :return: Answer from athena query
     """         
+    # Only a single read-only query is run; anything else raises UnsafeSQLError.
+    safe_query = validate_readonly_sql(query)
+
     client = boto3.client('athena', region_name=os.getenv('region_name'))
     database = os.getenv('database_name')
     s3_output = os.getenv('s3_staging_dir')
+    request = {
+        'QueryString': safe_query,
+        'QueryExecutionContext': {'Database': database},
+        'ResultConfiguration': {'OutputLocation': s3_output},
+    }
+    # Optional: run in a workgroup that enforces result location and scan limits
+    workgroup = os.getenv('athena_workgroup')
+    if workgroup:
+        request['WorkGroup'] = workgroup
+
     # Start the query execution
-    response = client.start_query_execution(
-        QueryString=query,
-        QueryExecutionContext={
-            'Database': database
-        },
-        ResultConfiguration={
-            'OutputLocation': s3_output,
-        }
-    )
+    response = client.start_query_execution(**request)
 
     # Get the query execution ID
     query_execution_id = response['QueryExecutionId']

@@ -99,3 +99,15 @@ This should start the POC and open a browser window to the application.
 ## How-To Guide
 For a details how-to guide for using this poc, visit [HOWTO.md](HOWTO.md)
 
+
+
+## Read-only access for generated SQL
+
+The SQL written by the model is checked before it is sent to Athena (`sql_validation.py`, parsed with `sqlglot`). Only one `SELECT` or `WITH ... SELECT` statement is executed. Multiple statements, DDL and DML (`DROP`, `INSERT`, `CREATE TABLE AS`, `CREATE EXTERNAL TABLE`, `ALTER`, `MSCK REPAIR`), `UNLOAD`, comments that hide a second statement, and SQL that cannot be parsed are rejected and no query is started.
+
+This check is a second layer. A read-only `SELECT` can still read any table, view or location the identity can reach, so the IAM role and the workgroup are the primary control. Limit what the AWS identity running the app can do, so a missed case still cannot change data or export it:
+
+- **IAM:** allow `athena:StartQueryExecution`, `athena:GetQueryExecution` and `athena:GetQueryResults` on the workgroup you use; `glue:GetDatabase`, `glue:GetDatabases`, `glue:GetTable`, `glue:GetTables` and `glue:GetPartitions` on the database; `s3:GetObject` and `s3:ListBucket` on the data bucket; and `s3:PutObject`, `s3:GetObject`, `s3:GetBucketLocation` and `s3:ListBucket` only on the query results location. Do not grant `glue:CreateTable`, `glue:UpdateTable`, `glue:DeleteTable`, or `s3:PutObject` / `s3:DeleteObject` on the data bucket. Also grant the model invoke permission the app already needs.
+- **Workgroup:** create an Athena workgroup with "Override client-side settings" turned on, a fixed query result location, result encryption, and a "data usage control" per-query data scan limit. Set `athena_workgroup=<WORKGROUP_NAME>` in `.env`; the app then runs every query in that workgroup. If the variable is not set, queries run in the default workgroup as before.
+
+**Impact on deployers:** model-generated SQL that is not a single read-only query now fails with an error instead of running. Setting `athena_workgroup` is optional. New dependency: `sqlglot` (`pip install -r requirements.txt`).
