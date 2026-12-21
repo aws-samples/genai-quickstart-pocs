@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Any
@@ -5,6 +7,8 @@ from datetime import datetime,timezone
 from fastapi.responses import StreamingResponse
 from agent_config import create_strands_agent
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Strands Agent Server", version="1.0.0")
 
@@ -33,8 +37,10 @@ async def invoke_agent_stream(request: InvocationRequest):
                     if "data" in event:
                         # Stream the actual agent reasoning and responses
                         yield event["data"]
-            except Exception as e:
-                yield f"Error: {str(e)}"
+            except Exception:
+                # Log details server-side only; never stream exception text to the client.
+                logger.exception("Agent stream failed")
+                yield "Error: the agent could not complete the request."
 
         return StreamingResponse(
             generate_stream(),
@@ -42,8 +48,11 @@ async def invoke_agent_stream(request: InvocationRequest):
             headers={"Cache-Control": "no-cache", "Connection": "keep-alive"}
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Agent processing failed: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Agent processing failed")
+        raise HTTPException(status_code=500, detail="Agent processing failed")
 
 @app.get("/ping")
 async def ping():

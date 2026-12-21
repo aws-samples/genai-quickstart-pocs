@@ -77,7 +77,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             send_transcript(websocket, session_id, 'lo' if role == 'user' else 'lo_translated', text)
                         ),
                         on_error=lambda e: asyncio.create_task(
-                            send_error(websocket, session_id, str(e))
+                            send_error(websocket, session_id, _client_error(e))
                         ),
                         on_metrics=lambda metrics: asyncio.create_task(
                             send_metrics(websocket, session_id, metrics, 'lo')
@@ -96,7 +96,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             send_transcript(websocket, session_id, 'customer' if role == 'user' else 'customer_translated', text)
                         ),
                         on_error=lambda e: asyncio.create_task(
-                            send_error(websocket, session_id, str(e))
+                            send_error(websocket, session_id, _client_error(e))
                         ),
                         on_metrics=lambda metrics: asyncio.create_task(
                             send_metrics(websocket, session_id, metrics, 'customer')
@@ -133,7 +133,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     traceback.print_exc()
                     await websocket.send_json({
                         'type': 'error',
-                        'message': f"Failed to start session: {str(e)}"
+                        'message': 'Failed to start session. Check server logs for details.'
                     })
             
             elif event_type == 'audio:stream:lo':
@@ -234,6 +234,12 @@ async def send_transcript(websocket: WebSocket, session_id: str, speaker: str, t
     except Exception as e:
         print(f"Error sending transcript: {e}")
         traceback.print_exc()
+
+
+def _client_error(e: Exception) -> str:
+    """Log the error server-side and return a generic message safe for clients."""
+    print(f"Translator error: {e}")
+    return 'Translation error. Check server logs for details.'
 
 
 async def send_error(websocket: WebSocket, session_id: str, message: str):
