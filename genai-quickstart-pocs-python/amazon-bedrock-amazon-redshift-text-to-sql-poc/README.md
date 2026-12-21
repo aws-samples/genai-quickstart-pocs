@@ -112,8 +112,12 @@ When a user interacts with the POC, the flow is as follows:
     REDSHIFT_PORT=5439
     REDSHIFT_DATABASE=sales_analyst
     REDSHIFT_USER=admin
-    REDSHIFT_PASSWORD=Awsuser123$
+    # The cluster master password is generated and stored in AWS Secrets Manager;
+    # the app reads it at runtime. Set REDSHIFT_SECRET_ARN (or REDSHIFT_PASSWORD
+    # for a cluster you manage yourself) only to override.
     ```
+
+    **Upgrading from an earlier version:** earlier versions created the cluster with a fixed, publicly documented master password and without encryption. Existing clusters are not changed by this update. If you created a cluster earlier, delete it and let the app create a new one, or rotate the master password now (`aws redshift modify-cluster --cluster-identifier sales-analyst-cluster --manage-master-password`) and remove `REDSHIFT_PASSWORD` from your `.env`. New clusters are created encrypted, with SSL required, and the app needs `secretsmanager:GetSecretValue` and `redshift:DescribeClusters` permissions at run time. The identity that creates the cluster also needs `redshift:CreateClusterParameterGroup` and `redshift:ModifyClusterParameterGroup`, plus the Secrets Manager permissions Amazon Redshift requires to manage the admin password: `secretsmanager:CreateSecret`, `secretsmanager:RotateSecret`, `secretsmanager:DescribeSecret`, `secretsmanager:UpdateSecret`, `secretsmanager:DeleteSecret`, `secretsmanager:GetRandomPassword` and `secretsmanager:TagResource` (see [Managing Amazon Redshift admin passwords using AWS Secrets Manager](https://docs.aws.amazon.com/redshift/latest/mgmt/redshift-secrets-manager-integration.html)). The app caches the password for five minutes.
 
 7. If you are running this POC application from an Amazon EC2 instance, follow the below steps to configure the Security Group. This allows you to view the streamlit application from your local laptop. 
 

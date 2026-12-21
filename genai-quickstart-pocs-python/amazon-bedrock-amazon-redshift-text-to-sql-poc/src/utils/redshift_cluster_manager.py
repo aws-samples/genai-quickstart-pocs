@@ -418,6 +418,43 @@ def create_ssm_tunnel(instance_id, redshift_host):
         print(f"❌ SSM session error: {e}")
         return False
 
+SSL_PARAMETER_GROUP = 'sales-analyst-require-ssl'
+
+
+def build_create_cluster_params(cluster_id):
+    """Arguments for create_cluster: encrypted, SSL required, Redshift-managed
+    master password (stored in AWS Secrets Manager), no password in code."""
+    return dict(
+        ClusterIdentifier=cluster_id,
+        NodeType='ra3.xlplus',
+        MasterUsername='admin',
+        ManageMasterPassword=True,
+        Encrypted=True,
+        ClusterParameterGroupName=SSL_PARAMETER_GROUP,
+        DBName='sales_analyst',
+        ClusterType='single-node',
+        PubliclyAccessible=False,  # PRIVATE SUBNET
+        Port=5439,
+        ClusterSubnetGroupName='default'
+    )
+
+
+def ensure_ssl_parameter_group(redshift):
+    """Create (if missing) a parameter group that requires SSL connections."""
+    try:
+        redshift.create_cluster_parameter_group(
+            ParameterGroupName=SSL_PARAMETER_GROUP,
+            ParameterGroupFamily='redshift-1.0',
+            Description='Require SSL for sales analyst cluster'
+        )
+    except redshift.exceptions.ClusterParameterGroupAlreadyExistsFault:
+        pass
+    redshift.modify_cluster_parameter_group(
+        ParameterGroupName=SSL_PARAMETER_GROUP,
+        Parameters=[{'ParameterName': 'require_ssl', 'ParameterValue': 'true'}]
+    )
+
+
 def create_redshift_cluster():
     """Create Redshift cluster and SSH tunnel if it doesn't exist."""
     import threading
@@ -572,17 +609,8 @@ def create_redshift_cluster():
                 return cluster_endpoint
     except redshift.exceptions.ClusterNotFoundFault:
         # Create cluster in PRIVATE subnet (no public access)
-        redshift.create_cluster(
-            ClusterIdentifier=cluster_id,
-            NodeType='ra3.xlplus',
-            MasterUsername='admin',
-            MasterUserPassword='Awsuser123$',
-            DBName='sales_analyst',
-            ClusterType='single-node',
-            PubliclyAccessible=False,  # PRIVATE SUBNET
-            Port=5439,
-            ClusterSubnetGroupName='default'
-        )
+        ensure_ssl_parameter_group(redshift)
+        redshift.create_cluster(**build_create_cluster_params(cluster_id))
         
         # No security group changes needed for private cluster
         
