@@ -8,6 +8,8 @@ import psycopg2
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
 
+from src.utils.sql_validation import validate_readonly_sql
+
 # Load environment variables
 load_dotenv()
 
@@ -66,7 +68,14 @@ def get_redshift_connection():
         
     port = os.getenv('REDSHIFT_PORT', '5439')
     database = os.getenv('REDSHIFT_DATABASE', 'sales_analyst')
-    user = os.getenv('REDSHIFT_USER', 'admin')
+    # No default user: the application must be told which database user to use
+    # (the read-only user described in the README), never an implied administrator.
+    user = os.getenv('REDSHIFT_USER')
+    if not user:
+        raise RuntimeError(
+            "REDSHIFT_USER must be set. Use the read-only database user "
+            "described in the README."
+        )
     password = _get_password()
     
     # For localhost connections (SSM tunnel), force IPv4
@@ -96,27 +105,18 @@ def execute_query(query):
     Returns:
         List of dictionaries with query results
     """
+    # Only a single read-only query is run; anything else raises UnsafeSQLError.
+    safe_query = validate_readonly_sql(query)
+
     conn = get_redshift_connection()
     try:
         cursor = conn.cursor()
-        
-        # Split the query into multiple statements if needed
-        statements = query.split(';')
-        statements = [stmt.strip() for stmt in statements if stmt.strip()]
-        
-        # Execute all statements except the last one without fetching results
-        for stmt in statements[:-1]:
-            cursor.execute(stmt)
-        
-        # Execute the last statement and fetch results
-        if statements:
-            cursor.execute(statements[-1])
-            results = cursor.fetchall()
-            
-            # Convert to list of dictionaries
-            columns = [desc[0] for desc in cursor.description] if cursor.description else []
-            return [dict(zip(columns, row)) for row in results]
-        return []
+        cursor.execute(safe_query)
+        results = cursor.fetchall()
+
+        # Convert to list of dictionaries
+        columns = [desc[0] for desc in cursor.description] if cursor.description else []
+        return [dict(zip(columns, row)) for row in results]
     finally:
         conn.close()
 
