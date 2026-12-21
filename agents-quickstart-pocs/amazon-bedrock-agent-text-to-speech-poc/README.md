@@ -158,7 +158,11 @@ Example response:
 ### 4. Deploy and Configure Streamlit Application
 
 #### Option A: Deploy on EC2 (Recommended for Production)
-1. Deploy the CloudFormation template: `cnf/ec2-streamlit-template.yaml`
+1. Deploy the CloudFormation template: `cnf/ec2-streamlit-termplate.yaml`
+   - `AllowedIngressCidr` (required): the IPv4 range allowed to reach the app on port 8501, for example your own address as `203.0.113.10/32`. `0.0.0.0/0` is rejected.
+   - `S3BucketName` (required): the bucket the app writes audio to (the `S3_BUCKET_NAME` value in `streamlit_app/tts.py`). The instance role can only read and write the `output/` prefix of this bucket.
+   - The instance has no inbound SSH. Open a shell with AWS Systems Manager Session Manager from the EC2 console (Connect, Session Manager).
+   - The instance requires IMDSv2 and uses an encrypted root volume.
 
 2. Update the configuration with your agent details:
    ```bash
