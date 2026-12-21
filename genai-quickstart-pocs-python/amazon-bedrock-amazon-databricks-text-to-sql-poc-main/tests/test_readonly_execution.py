@@ -3,6 +3,7 @@ Tests that generated SQL is only sent to Databricks when it is a single
 read-only query. HTTP requests are replaced with a mock, so nothing connects.
 Run from the POC directory: python -m pytest tests
 """
+import ast
 import os
 import sys
 from unittest import mock
@@ -12,6 +13,7 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils import databricks_rest_connector  # noqa: E402
+from src.utils.sql_validation import UnsafeSQLError  # noqa: E402
 
 MALICIOUS = [
     "DROP TABLE main.northwind.orders",
@@ -61,7 +63,7 @@ def connector():
 
 @pytest.mark.parametrize("query", MALICIOUS)
 def test_malicious_sql_is_not_sent(connector, query):
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeSQLError):
         connector.execute_readonly_query(query)
     connector.post.assert_not_called()
 
@@ -72,3 +74,21 @@ def test_read_only_sql_is_sent_once(connector, query):
     assert connector.post.call_count == 1
     sent = connector.post.call_args.kwargs["json"]["statement"]
     assert ";" not in sent.replace("a;b", "")
+
+
+def test_app_runs_model_sql_through_readonly_method():
+    """app.py must hand the guarded method to the workflow, never execute_query."""
+    app_path = os.path.join(os.path.dirname(__file__), "..", "app.py")
+    with open(app_path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    executors = [
+        node.args[1]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "execute"
+        and len(node.args) == 2
+    ]
+    assert executors, "workflow.execute(question, executor) call not found in app.py"
+    for arg in executors:
+        assert isinstance(arg, ast.Attribute) and arg.attr == "execute_readonly_query"
