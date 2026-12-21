@@ -1,12 +1,42 @@
 """
 Redshift connector for the GenAI Sales Analyst application.
 """
+import json
 import os
 import psycopg2
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
+
+def _get_password():
+    """Return the Redshift password without any built-in default.
+
+    Order: REDSHIFT_PASSWORD, then the Secrets Manager secret in
+    REDSHIFT_SECRET_ARN, then the secret Redshift manages for the cluster
+    (REDSHIFT_CLUSTER_ID, default sales-analyst-cluster).
+    """
+    password = os.getenv('REDSHIFT_PASSWORD')
+    if password:
+        return password
+    import boto3
+    region = os.getenv('AWS_REGION', 'us-east-1')
+    secret_arn = os.getenv('REDSHIFT_SECRET_ARN')
+    if not secret_arn:
+        try:
+            cluster = boto3.client('redshift', region_name=region).describe_clusters(
+                ClusterIdentifier=os.getenv('REDSHIFT_CLUSTER_ID', 'sales-analyst-cluster'))['Clusters'][0]
+            secret_arn = cluster.get('MasterPasswordSecretArn')
+        except Exception:
+            secret_arn = None
+    if not secret_arn:
+        raise RuntimeError(
+            "Redshift password not configured. Set REDSHIFT_SECRET_ARN to the "
+            "Secrets Manager secret of the cluster master user, or set "
+            "REDSHIFT_PASSWORD for a cluster you manage yourself.")
+    secret = boto3.client('secretsmanager', region_name=region).get_secret_value(SecretId=secret_arn)
+    return json.loads(secret['SecretString'])['password']
+
 
 def get_redshift_connection():
     """
@@ -23,7 +53,7 @@ def get_redshift_connection():
     port = os.getenv('REDSHIFT_PORT', '5439')
     database = os.getenv('REDSHIFT_DATABASE', 'sales_analyst')
     user = os.getenv('REDSHIFT_USER', 'admin')
-    password = os.getenv('REDSHIFT_PASSWORD', 'Awsuser123$')
+    password = _get_password()
     
     # For localhost connections (SSM tunnel), force IPv4
     if host == 'localhost':
@@ -36,6 +66,7 @@ def get_redshift_connection():
         database=database,
         user=user,
         password=password,
+        sslmode='require',
         connect_timeout=30  # Increased timeout for tunnel connections
     )
     
