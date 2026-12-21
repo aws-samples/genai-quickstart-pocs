@@ -33,6 +33,10 @@ app = FastAPI(title="Two-Party Translation Server")
 active_calls = {}
 
 
+class CallFullError(Exception):
+    """Raised when a call already has two participants."""
+
+
 class TwoPartyCall:
     """Manages a 2-party translation call between LO (English) and Customer (Spanish)."""
     
@@ -45,7 +49,7 @@ class TwoPartyCall:
     async def add_participant(self, ws: WebSocket, user_id: str, target_language: str):
         """Add participant to call with target language only (source auto-detected)."""
         if len(self.participants) >= 2:
-            raise Exception("Call already has 2 participants")
+            raise CallFullError("Call already has 2 participants")
         
         # Validate target language
         if not is_supported_language(target_language):
@@ -388,10 +392,16 @@ async def websocket_endpoint(websocket: WebSocket):
                         
                         logger.info(f"✅ {user_id} joined call {call_id} ({count}/2 participants)")
                     
-                    except Exception as e:
+                    except CallFullError as e:
                         await websocket.send_text(json.dumps({
                             'type': 'error',
                             'message': str(e)
+                        }))
+                    except Exception:
+                        logger.exception("Error handling join request")
+                        await websocket.send_text(json.dumps({
+                            'type': 'error',
+                            'message': 'Failed to join call. Check server logs for details.'
                         }))
                 
                 # Handle audio input

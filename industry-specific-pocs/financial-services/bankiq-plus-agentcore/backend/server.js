@@ -162,6 +162,9 @@ app.use(globalLimiter);
 // In-memory job storage (in production, use DynamoDB or Redis)
 const jobs = new Map();
 
+// Shown to clients for failed jobs; the cause is logged server-side only.
+const GENERIC_JOB_ERROR = 'Processing failed. Check server logs for details.';
+
 // Job statuses
 const JOB_STATUS = {
   PENDING: 'pending',
@@ -265,7 +268,7 @@ app.post('/api/chat', async (req, res) => {
       const job = jobs.get(jobId);
       if (job) {
         job.status = JOB_STATUS.FAILED;
-        job.error = err.message;
+        job.error = GENERIC_JOB_ERROR;
         job.updatedAt = new Date().toISOString();
       }
     });
@@ -298,7 +301,7 @@ app.post('/api/chat', async (req, res) => {
 
   } catch (error) {
     console.error(`[${new Date().toISOString()}] Chat endpoint error:`, error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Chat request failed' });
   }
 });
 
@@ -453,8 +456,7 @@ async function invokeAgent(req, res) {
     });
 
     res.status(500).json({
-      error: error.message,
-      code: error.code || 'Unknown',
+      error: 'Agent invocation failed',
       timestamp: new Date().toISOString()
     });
   }
@@ -578,7 +580,7 @@ Use professional banking terminology and provide quantitative insights with spec
 
   } catch (error) {
     console.error(`[${new Date().toISOString()}] Analysis error:`, error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Analysis failed' });
   }
 });
 
@@ -704,7 +706,7 @@ app.post('/api/upload-pdf', expensiveLimiter, async (req, res) => {
 
   } catch (error) {
     console.error('Upload error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Upload failed' });
   }
 });
 
@@ -787,7 +789,7 @@ Return the exact JSON output from the tool.`;
     // Fallback to direct upload method
     logger.info('Falling back to direct upload method...');
     return res.status(500).json({
-      error: error.message,
+      error: 'Agent upload failed',
       fallback: 'Use /api/upload-pdf for direct upload'
     });
   }
@@ -886,7 +888,7 @@ app.post('/api/get-sec-filings', async (req, res) => {
 
   } catch (error) {
     logger.error('SEC filings error:', error.message);
-    res.json({ success: false, error: error.message, '10-K': [], '10-Q': [] });
+    res.json({ success: false, error: 'SEC filings lookup failed', '10-K': [], '10-Q': [] });
   }
 });
 
@@ -993,7 +995,7 @@ app.post('/api/search-banks', async (req, res) => {
 
   } catch (error) {
     logger.error('Search error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Search failed' });
   }
 });
 
@@ -1028,7 +1030,7 @@ app.post('/api/jobs/submit', async (req, res) => {
     const job = jobs.get(jobId);
     if (job) {
       job.status = JOB_STATUS.FAILED;
-      job.error = err.message;
+      job.error = GENERIC_JOB_ERROR;
       job.updatedAt = new Date().toISOString();
     }
   });
@@ -1217,7 +1219,7 @@ async function processJob(jobId) {
       name: error.name
     });
     job.status = JOB_STATUS.FAILED;
-    job.error = `${error.name}: ${error.message}`;
+    job.error = GENERIC_JOB_ERROR;
     job.updatedAt = new Date().toISOString();
   }
 }
@@ -1306,7 +1308,7 @@ app.post('/api/admin/clear-cache', (req, res) => {
     });
   } catch (error) {
     logger.error('Cache clear error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Cache clear failed' });
   }
 });
 
