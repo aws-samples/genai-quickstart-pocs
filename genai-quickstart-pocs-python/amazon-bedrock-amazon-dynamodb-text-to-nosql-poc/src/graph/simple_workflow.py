@@ -45,6 +45,14 @@ class SimpleAnalysisWorkflow:
                 'generated_query': query_config
             }
         
+        if isinstance(results, dict) and results.get('error'):
+            return {
+                'query': query,
+                'error': results.get('error_message', 'Query could not be run'),
+                'steps_completed': ['route_query', 'execute_query_error'],
+                'generated_query': query_config
+            }
+
         # Step 3: Process results if needed
         processed_results = self._process_results(results, query, query_config)
         
