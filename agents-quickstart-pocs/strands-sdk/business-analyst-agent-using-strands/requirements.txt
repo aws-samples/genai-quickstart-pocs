@@ -55,7 +55,7 @@ plotly==7.1.0
 prompt-toolkit==3.0.53
 propcache==0.5.4
 protobuf==7.36.2
-pyarrow==26.0.0
+pyarrow==26.0.1
 pycparser==3.11
 pydantic-core==2.50.1
 pydantic==2.14.1
