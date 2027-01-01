@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 name = "InlineAgent"
 description = "Lightweight SDK for Amazon Bedrock Inline Agents"
 dependencies = [
-  "boto3 == 1.44.17",
+  "boto3 == 1.45.8",
   "pydantic == 2.14.4",
   "termcolor == 2.5.0",
   "rich == 13.9.4",
