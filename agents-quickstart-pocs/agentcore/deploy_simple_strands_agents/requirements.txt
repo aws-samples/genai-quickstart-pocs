@@ -1,6 +1,6 @@
 # Core dependencies for AWS and configuration
 PyYAML>=6.0.4
-boto3>=1.44.17
+boto3>=1.45.8
 flask>=2.3.3
 requests>=2.34.2
 
